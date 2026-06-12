@@ -1,4 +1,5 @@
 # PaperDeck
+by Yvonne Creter, Radu-Matei Vasilache
 
 A research-paper workbench for Apple Silicon Macs: import papers (folders, arXiv, Zotero,
 Apple Preview), read + highlight, extract into a LaTeX-native workspace, and generate
