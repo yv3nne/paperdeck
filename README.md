@@ -5,7 +5,6 @@ Apple Preview), read + highlight, extract into a LaTeX-native workspace, and gen
 mindmaps, glossaries, flashcards and quizzes — with every AI feature routed through
 configurable models per effort level.
 
-> Note on the original spec: macOS apps ship as `.app`/`.dmg` (`.apk` is Android).
 > `npm run dist:mac` produces an unsigned arm64 `.dmg` + `.zip`.
 
 ## Layout
