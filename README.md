@@ -91,6 +91,14 @@ One configured level is enough — others fall back to it. Ollama needs no key.
   appended to a file in the linked code folder (linkable beforehand or during first
   generation; folder then shows in the workspace).
 - **Chat field** below every paper and workspace doc.
+- **Generate graph from paper** — right-click a library card.
+- **AI auto-highlighting** — right-click a library card → Auto-highlight: the model picks
+  load-bearing passages and colors them by the legend (key claim / method / result /
+  definition — meanings editable in Settings, shown as a legend in the reader).
+- **🎓 Explain** — reader toolbar button or right-click a selection: "I want to learn
+  about X" → explanation (AI + optional Wikipedia, toggle in Settings), a step-by-step
+  learning track, and curated resources — YouTube videos, web pages, and arXiv papers
+  rated intro/intermediate/advanced with one-click download into the library.
 
 ## Self-hosting (VPS)
 

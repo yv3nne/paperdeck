@@ -1,8 +1,10 @@
 import {
-  Block,
   Flashcard,
   GlossaryEntry,
+  Highlight,
+  HighlightKey,
   Mindmap,
+  Paper,
   ProjectData,
   QuizQuestion,
   SourceRef,
@@ -10,6 +12,7 @@ import {
   freshSrs,
 } from '@paperdeck/core';
 import { ipc, newId } from './ipc';
+import { extractFullText, findQuoteRects } from './pdf';
 
 /**
  * Shared right-click AI actions. Each returns data; views apply it via
@@ -205,6 +208,45 @@ export async function transferToGraph(
     edges: parsed.edges.map((e2) => ({ id: newId('me'), ...e2 })),
     createdAt: new Date().toISOString(),
   };
+}
+
+/**
+ * AI auto-highlighting: the model picks load-bearing passages and assigns
+ * colors per the legend (key claim / method / result / definition); each
+ * quote is located in the PDF to produce real positioned highlights.
+ */
+export async function autoHighlightPaper(
+  paper: Paper,
+  meanings: Record<HighlightKey, string>,
+): Promise<{ highlights: Highlight[]; missed: number }> {
+  const text = await extractFullText(paper.filePath, 15);
+  const legend = (Object.keys(meanings) as HighlightKey[])
+    .map((k) => `${k} = ${meanings[k]}`)
+    .join(', ');
+  const reply = await ipc.ai(
+    'autoHighlight',
+    `COLOR LEGEND: ${legend}\n\nPAPER TEXT:\n${text.slice(0, 22000)}`,
+  );
+  const { highlights } = extractJson<{ highlights: { quote: string; color: string }[] }>(reply);
+  const out: Highlight[] = [];
+  let missed = 0;
+  for (const h of highlights) {
+    const colorKey = (['u', 'i', 'o', 'p'].includes(h.color) ? h.color : 'u') as HighlightKey;
+    const rects = await findQuoteRects(paper.filePath, h.quote);
+    if (!rects.length) {
+      missed++;
+      continue;
+    }
+    out.push({
+      id: newId('hl'),
+      paperId: paper.id,
+      colorKey,
+      rects,
+      text: h.quote,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  return { highlights: out, missed };
 }
 
 export async function pseudocodeToCode(

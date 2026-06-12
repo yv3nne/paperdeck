@@ -4,7 +4,13 @@ import { useStore } from '../state/AppStore';
 import { ipc } from '../lib/ipc';
 import { renderCover, extractFullText, importEmbeddedAnnotations } from '../lib/pdf';
 import { ContextMenu, MenuEntry } from '../components/ContextMenu';
-import { makeFlashcards, makeQuiz, makeGlossary } from '../lib/aiActions';
+import {
+  autoHighlightPaper,
+  makeFlashcards,
+  makeGlossary,
+  makeQuiz,
+  transferToGraph,
+} from '../lib/aiActions';
 
 /**
  * Library: papers as draggable cards on a board. Cards show a slightly
@@ -12,7 +18,7 @@ import { makeFlashcards, makeQuiz, makeGlossary } from '../lib/aiActions';
  * Double-click opens the reader.
  */
 export function LibraryView() {
-  const { data, mutate, openPaper, toast, setBusy } = useStore();
+  const { data, mutate, openPaper, toast, setBusy, settings, setView } = useStore();
   const [arxivInput, setArxivInput] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; paper: Paper } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -178,6 +184,51 @@ export function LibraryView() {
   const cardMenu = (paper: Paper): MenuEntry[] => [
     { label: '📖 Open in reader', onClick: () => openPaper(paper.id) },
     { label: '✨ Generate summary + key terms', onClick: () => void summarize(paper) },
+    {
+      label: '🖍 Auto-highlight (AI, color-coded)',
+      onClick: () =>
+        void (async () => {
+          setBusy('Auto-highlighting…');
+          try {
+            const { highlights, missed } = await autoHighlightPaper(
+              paper,
+              settings.highlightMeanings,
+            );
+            mutate((d) => d.highlights.push(...highlights));
+            const legend = (Object.keys(settings.highlightMeanings) as Array<'u' | 'i' | 'o' | 'p'>)
+              .map((k) => `${settings.highlightMeanings[k].toLowerCase()}`)
+              .join(' / ');
+            toast(
+              `${highlights.length} highlights placed (${legend})${missed ? ` — ${missed} quotes not located` : ''}`,
+            );
+            openPaper(paper.id);
+          } catch (e) {
+            toast(String((e as Error).message ?? e), 'error');
+          } finally {
+            setBusy(null);
+          }
+        })(),
+    },
+    {
+      label: '🕸 Generate graph from paper',
+      onClick: () =>
+        void (async () => {
+          setBusy('Building mindmap from paper…');
+          try {
+            const text = await extractFullText(paper.filePath, 15);
+            const mm = await transferToGraph(data, text, paper.title.slice(0, 48), {
+              paperId: paper.id,
+            });
+            mutate((d) => d.mindmaps.push(mm));
+            toast('Mindmap created — see Mindmaps space');
+            setView('mindmaps');
+          } catch (e) {
+            toast(String((e as Error).message ?? e), 'error');
+          } finally {
+            setBusy(null);
+          }
+        })(),
+    },
     {
       label: '🃏 Flashcards from paper',
       onClick: () =>

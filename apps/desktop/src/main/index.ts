@@ -30,7 +30,7 @@ import {
   readLatexMain,
   scanFolderForPdfs,
 } from './ingest.js';
-import { imageSearch, webSearch, wikiSummary } from './search.js';
+import { imageSearch, webSearch, wikiSummary, youtubeSearch } from './search.js';
 
 /**
  * Local PDFs are served over the privileged paperfile:// scheme so the
@@ -166,6 +166,7 @@ function registerIpc(): void {
   ipcMain.handle('search:web', (_e, q: string) => webSearch(q));
   ipcMain.handle('search:images', (_e, q: string) => imageSearch(q));
   ipcMain.handle('search:wiki', (_e, title: string) => wikiSummary(title));
+  ipcMain.handle('search:youtube', (_e, q: string) => youtubeSearch(q));
 
   /* ---------- specs ---------- */
   ipcMain.handle('spec:read', (_e, kind: 'flashcards' | 'quiz') => readSpec(kind));

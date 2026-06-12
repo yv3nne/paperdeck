@@ -48,6 +48,8 @@ export const ipc = {
     images: (q: string): Promise<{ thumb: string; url: string; title: string }[]> =>
       inv('search:images', q),
     wiki: (title: string): Promise<string | null> => inv('search:wiki', title),
+    youtube: (q: string): Promise<{ title: string; url: string; videoId: string }[]> =>
+      inv('search:youtube', q),
   },
   spec: {
     read: (kind: 'flashcards' | 'quiz'): Promise<string> => inv('spec:read', kind),

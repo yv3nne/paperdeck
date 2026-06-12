@@ -63,6 +63,53 @@ export async function extractFullText(filePath: string, maxPages = 40): Promise<
 }
 
 /**
+ * Locate a verbatim quote in the PDF and return normalized highlight rects
+ * (used by AI auto-highlighting). Matching ignores case and punctuation.
+ */
+export async function findQuoteRects(
+  filePath: string,
+  quote: string,
+  maxPages = 60,
+): Promise<HighlightRect[]> {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const q = norm(quote);
+  if (q.length < 8) return [];
+  const doc = await loadPdf(filePath);
+  const pages = Math.min(doc.numPages, maxPages);
+  for (let p = 1; p <= pages; p++) {
+    const page = await doc.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    const content = await page.getTextContent();
+    const items = (content.items as any[]).filter((it) => it.str && it.str.trim());
+    let pageNorm = '';
+    const owner: number[] = [];
+    items.forEach((it, idx) => {
+      const n = norm(it.str);
+      pageNorm += n;
+      for (let k = 0; k < n.length; k++) owner.push(idx);
+    });
+    const at = pageNorm.indexOf(q);
+    if (at === -1) continue;
+    const rects: HighlightRect[] = [];
+    for (let i = owner[at]; i <= owner[at + q.length - 1]; i++) {
+      const it = items[i];
+      const t = it.transform;
+      const h = it.height || Math.hypot(t[2], t[3]);
+      // PDF user space is bottom-left origin; flip to top-based normalized.
+      rects.push({
+        page: p,
+        x: t[4] / vp.width,
+        y: 1 - (t[5] + h) / vp.height,
+        w: (it.width || 1) / vp.width,
+        h: (h * 1.15) / vp.height,
+      });
+    }
+    return rects;
+  }
+  return [];
+}
+
+/**
  * Import highlights/notes embedded as PDF annotations — covers Apple
  * Preview markups and Zotero PDFs exported with annotations.
  */

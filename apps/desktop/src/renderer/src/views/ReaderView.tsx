@@ -15,6 +15,7 @@ import { loadPdf, extractFullText } from '../lib/pdf';
 import { ContextMenu, MenuEntry } from '../components/ContextMenu';
 import { ChatPanel } from '../components/ChatPanel';
 import { FactCheckPanel } from '../components/FactCheckPanel';
+import { ExplainPanel } from '../components/ExplainPanel';
 import { Latex } from '../components/Latex';
 import { showImageTooltip, useVisualHover } from '../components/ImageTooltip';
 import {
@@ -310,6 +311,7 @@ export function ReaderView() {
   const [resultModal, setResultModal] = useState<{ title: string; text: string } | null>(null);
   const [sourcesModal, setSourcesModal] = useState<{ title: string; matches: SourceMatch[] } | null>(null);
   const [codeModal, setCodeModal] = useState<{ text: string } | null>(null);
+  const [explain, setExplain] = useState<string | null>(null);
   const pageEls = useRef(new Map<number, HTMLDivElement>());
   const pagesRef = useRef<HTMLDivElement>(null);
 
@@ -447,6 +449,11 @@ export function ReaderView() {
   };
 
   const selectionMenu = (x: number, y: number, text: string): MenuEntry[] => [
+    {
+      label: '🎓 Explain — learning track, videos, papers',
+      onClick: () => setExplain(text),
+    },
+    { sep: true },
     { heading: 'Highlight' },
     {
       label: `🟡 Highlight (${settings.keybindings.highlightU})`,
@@ -632,6 +639,9 @@ export function ReaderView() {
         <button className="small" onClick={transferNotes}>
           Transfer notes
         </button>
+        <button className="small" onClick={() => setExplain('')}>
+          🎓 Explain
+        </button>
         <button
           className="small"
           onClick={() => setSideTab(sideTab === 'factcheck' ? 'highlights' : 'factcheck')}
@@ -678,6 +688,15 @@ export function ReaderView() {
                 <kbd>{settings.keybindings.highlightU}</kbd> <kbd>{settings.keybindings.highlightI}</kbd>{' '}
                 <kbd>{settings.keybindings.highlightO}</kbd> <kbd>{settings.keybindings.highlightP}</kbd>
               </h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                {(['u', 'i', 'o', 'p'] as HighlightKey[]).map((k) => (
+                  <span key={k} className="small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span className="swatch" style={{ background: settings.highlightColors[k] }} />
+                    <kbd>{settings.keybindings[`highlight${k.toUpperCase()}`] ?? k}</kbd>{' '}
+                    {settings.highlightMeanings[k]}
+                  </span>
+                ))}
+              </div>
               {highlights.map((h) => (
                 <div
                   key={h.id}
@@ -784,6 +803,8 @@ export function ReaderView() {
           onClose={() => setCodeModal(null)}
         />
       )}
+
+      {explain !== null && <ExplainPanel topic={explain} onClose={() => setExplain(null)} />}
     </>
   );
 }

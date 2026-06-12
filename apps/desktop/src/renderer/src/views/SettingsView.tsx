@@ -162,19 +162,56 @@ export function SettingsView() {
               <label>
                 Key <kbd>{settings.keybindings[`highlight${k.toUpperCase()}`] ?? k}</kbd>
               </label>
-              <input
-                type="color"
-                value={settings.highlightColors[k]}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    highlightColors: { ...settings.highlightColors, [k]: e.target.value },
-                  })
-                }
-              />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  type="color"
+                  value={settings.highlightColors[k]}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      highlightColors: { ...settings.highlightColors, [k]: e.target.value },
+                    })
+                  }
+                />
+                <input
+                  style={{ flex: 1 }}
+                  placeholder="meaning (e.g. Key claim)"
+                  value={settings.highlightMeanings[k]}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      highlightMeanings: { ...settings.highlightMeanings, [k]: e.target.value },
+                    })
+                  }
+                />
+              </div>
             </React.Fragment>
           ))}
         </div>
+      </div>
+
+      <p className="muted small">
+        Meanings show as the legend in the reader and steer AI auto-highlighting
+        (Library → right-click a paper → Auto-highlight).
+      </p>
+
+      <h2 style={{ marginTop: 28 }}>Explanations</h2>
+      <div className="card">
+        <div className="formgrid">
+          <label>Include Wikipedia</label>
+          <input
+            type="checkbox"
+            checked={settings.explainIncludeWikipedia}
+            onChange={(e) =>
+              setSettings({ ...settings, explainIncludeWikipedia: e.target.checked })
+            }
+          />
+        </div>
+        <p className="muted small">
+          The 🎓 Explain popup (reader toolbar, or right-click a selection) builds its
+          explanation from AI plus gathered resources — Wikipedia, web search, YouTube and
+          arXiv. Recommended papers can be downloaded straight into the library.
+        </p>
       </div>
 
       <h2 style={{ marginTop: 28 }}>Visual mode</h2>

@@ -239,6 +239,10 @@ export interface AppSettings {
   models: Record<EffortLevel, ModelSlot | null>;
   keybindings: Keybindings;
   highlightColors: Record<HighlightKey, string>;
+  /** What each color is for — shown as the legend and used by auto-highlight. */
+  highlightMeanings: Record<HighlightKey, string>;
+  /** Include a Wikipedia extract when building AI explanations. */
+  explainIncludeWikipedia: boolean;
   visualMode: boolean;
   /** Hover dwell before the image-search tooltip opens, ms. */
   visualModeDwellMs: number;
@@ -263,10 +267,19 @@ export const DEFAULT_KEYBINDINGS: Keybindings = {
   commandPalette: 'meta+k',
 };
 
+export const DEFAULT_HIGHLIGHT_MEANINGS: Record<HighlightKey, string> = {
+  u: 'Key claim',
+  i: 'Method',
+  o: 'Result / number',
+  p: 'Definition / term',
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   models: { quick: null, standard: null, deep: null },
   keybindings: DEFAULT_KEYBINDINGS,
   highlightColors: DEFAULT_HIGHLIGHT_COLORS,
+  highlightMeanings: DEFAULT_HIGHLIGHT_MEANINGS,
+  explainIncludeWikipedia: true,
   visualMode: false,
   visualModeDwellMs: 6000,
   hosting: { domain: '', onboardingEnabled: false },

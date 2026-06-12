@@ -61,6 +61,7 @@ export async function loadSettings(): Promise<AppSettings> {
       ...loaded,
       keybindings: { ...DEFAULT_SETTINGS.keybindings, ...loaded.keybindings },
       highlightColors: { ...DEFAULT_SETTINGS.highlightColors, ...loaded.highlightColors },
+      highlightMeanings: { ...DEFAULT_SETTINGS.highlightMeanings, ...loaded.highlightMeanings },
       models: { ...DEFAULT_SETTINGS.models, ...loaded.models },
       hosting: { ...DEFAULT_SETTINGS.hosting, ...loaded.hosting },
     };

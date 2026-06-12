@@ -91,6 +91,22 @@ export const AI_TOOLS = {
     system:
       'You are an assistant attached to a research document. Answer using the attached document context; say when something is not in the document. LaTeX allowed.',
   },
+  autoHighlight: {
+    name: 'autoHighlight',
+    effort: 'standard',
+    system:
+      'You auto-highlight a research paper. Given its text, return JSON {"highlights": [{"quote": "verbatim contiguous quote of 5-20 words copied EXACTLY from the text", "color": "u|i|o|p"}]} using the color legend: u = key claim, i = method, o = result/number, p = definition/term. Pick 8-16 of the most load-bearing passages. Quotes must be exact substrings — no paraphrasing, no ellipses.',
+  },
+  explain: {
+    name: 'explain',
+    effort: 'standard',
+    system:
+      'You are a learning guide. Given a topic (or passage) plus a numbered list of resources (videos, papers, web pages, an optional Wikipedia extract), reply as JSON: ' +
+      '{"explanation": "thorough but accessible explanation, LaTeX allowed", ' +
+      '"learningTrack": ["ordered step 1", "step 2", ...], ' +
+      '"resources": [{"index": <number from the list>, "why": "one line", "difficulty": "intro|intermediate|advanced"}]}. ' +
+      'The learning track goes from zero to working understanding. Recommend 4-8 resources mixing types and difficulties; rate paper difficulty honestly.',
+  },
 } satisfies Record<string, AiTool>;
 
 export type AiToolName = keyof typeof AI_TOOLS;
