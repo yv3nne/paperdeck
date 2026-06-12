@@ -1,0 +1,21 @@
+appId: app.paperdeck.desktop
+productName: PaperDeck
+# Pinned because npm workspaces hoist electron to the repo root.
+electronVersion: 33.4.11
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+  - '!node_modules'
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  category: public.app-category.education
+  # Unsigned local build; set your Developer ID + notarization for distribution.
+  identity: null
+npmRebuild: false
+electronLanguages: [en]

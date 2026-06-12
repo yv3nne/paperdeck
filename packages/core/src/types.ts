@@ -1,0 +1,304 @@
+/**
+ * Shared data model for PaperDeck.
+ * Everything persisted goes through StorageAdapter (JSON file locally,
+ * Postgres in hosted mode) keyed by these types.
+ */
+
+export type ID = string;
+
+export interface Project {
+  id: ID;
+  name: string;
+  createdAt: string;
+  /** Absolute path of a linked code folder, if any (pseudocode → code export target). */
+  codeFolder?: string | null;
+}
+
+export interface SourceRef {
+  paperId?: ID;
+  highlightId?: ID;
+  workspaceDocId?: ID;
+  blockId?: ID;
+  page?: number;
+  /** Free-form locator, e.g. "Sec 3.2" or a URL for web sources. */
+  locator?: string;
+  url?: string;
+}
+
+export interface Paper {
+  id: ID;
+  projectId: ID;
+  title: string;
+  authors: string[];
+  year?: number;
+  abstract?: string;
+  /** One-paragraph model-generated summary shown on the drag card. */
+  summary?: string;
+  keyTerms: string[];
+  arxivId?: string;
+  doi?: string;
+  /** Absolute path to the PDF on disk. */
+  filePath: string;
+  /** Data-URL PNG of page 1, blurred client-side for the card. */
+  coverThumb?: string;
+  /** Path to the extracted arXiv LaTeX source dir, when downloaded. */
+  latexDir?: string | null;
+  importedFrom?: 'folder' | 'arxiv' | 'zotero' | 'preview' | 'manual';
+  addedAt: string;
+  /** Library board position for drag-arranged cards. */
+  pos?: { x: number; y: number };
+}
+
+/**
+ * Highlight colors are bound to the top-right QWERTY row by default:
+ * u / i / o / p. The visual color of each slot is configurable.
+ */
+export type HighlightKey = 'u' | 'i' | 'o' | 'p';
+
+export interface HighlightRect {
+  page: number;
+  /** Normalized [0..1] coordinates relative to the page box. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Highlight {
+  id: ID;
+  paperId: ID;
+  colorKey: HighlightKey;
+  rects: HighlightRect[];
+  text: string;
+  note?: string;
+  createdAt: string;
+  /** Set when imported from Zotero / Apple Preview annotations. */
+  importedFrom?: 'zotero' | 'preview';
+}
+
+export type BlockType =
+  | 'heading'
+  | 'paragraph'
+  | 'latex'
+  | 'extract' // pulled-in highlight or note, carries sourceRef
+  | 'code';
+
+export interface Block {
+  id: ID;
+  type: BlockType;
+  /** Heading level 1..4 — drives coherence-panel color coding. */
+  level?: number;
+  /** Markdown-ish text; $...$ and $$...$$ render via KaTeX. */
+  text: string;
+  language?: string;
+  sourceRef?: SourceRef;
+  /** One-sentence takeaway shown in the coherence side panel. */
+  takeaway?: string;
+}
+
+export interface WorkspaceDoc {
+  id: ID;
+  projectId: ID;
+  title: string;
+  blocks: Block[];
+  updatedAt: string;
+}
+
+export interface MindmapNode {
+  id: ID;
+  label: string;
+  /** Term, concept, claim, paper … purely presentational. */
+  kind?: string;
+  x: number;
+  y: number;
+  sourceRef?: SourceRef;
+}
+
+export interface MindmapEdge {
+  id: ID;
+  source: ID;
+  target: ID;
+  label?: string;
+}
+
+export interface Mindmap {
+  id: ID;
+  projectId: ID;
+  name: string;
+  nodes: MindmapNode[];
+  edges: MindmapEdge[];
+  createdAt: string;
+}
+
+export interface GlossaryEntry {
+  id: ID;
+  projectId: ID;
+  term: string;
+  definition: string;
+  sources: SourceRef[];
+  updatedAt: string;
+}
+
+/** SM-2 state shared by flashcards and quiz questions. */
+export interface SrsState {
+  ease: number; // SM-2 E-factor, starts 2.5
+  intervalDays: number;
+  reps: number;
+  lapses: number;
+  due: string; // ISO date
+}
+
+export interface Flashcard {
+  id: ID;
+  projectId: ID;
+  front: string;
+  back: string;
+  tags: string[];
+  sourceRef?: SourceRef;
+  srs: SrsState;
+  createdAt: string;
+}
+
+export interface QuizQuestion {
+  id: ID;
+  projectId: ID;
+  question: string;
+  answer: string;
+  choices?: string[];
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  sourceRef?: SourceRef;
+  srs: SrsState;
+  stats: { asked: number; correct: number };
+  createdAt: string;
+}
+
+export interface CitationEntry {
+  id: ID;
+  projectId: ID;
+  paperId: ID;
+  citeKey: string;
+  bibtex: string;
+  updatedAt: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  at: string;
+}
+
+export interface ChatThread {
+  id: ID;
+  projectId: ID;
+  /** What this chat hangs below: a paper, workspace doc, code file or report. */
+  attachedTo: { kind: 'paper' | 'workspace' | 'code' | 'report'; id: string };
+  messages: ChatMessage[];
+}
+
+export interface FactCheckResult {
+  id: ID;
+  paperId: ID;
+  /** Paragraph index within the extracted text. */
+  paragraphIndex: number;
+  snippet: string;
+  verdict: 'supported' | 'contested' | 'unverified';
+  explanation: string;
+  evidence: { source: string; url?: string; quote?: string }[];
+  checkedAt: string;
+}
+
+/** Effort levels tasks are routed to, per the model-management settings. */
+export type EffortLevel = 'quick' | 'standard' | 'deep';
+
+export type Provider =
+  | 'anthropic'
+  | 'openai'
+  | 'mistral'
+  | 'gemini'
+  | 'ollama';
+
+export interface ModelSlot {
+  provider: Provider;
+  model: string;
+  apiKey?: string;
+  /** e.g. http://localhost:11434 for ollama, or any OpenAI-compatible base. */
+  baseUrl?: string;
+}
+
+export interface Keybindings {
+  highlightU: string;
+  highlightI: string;
+  highlightO: string;
+  highlightP: string;
+  pseudocodeSelect: string; // default "ctrl+s"
+  commandPalette: string;
+  [action: string]: string;
+}
+
+export interface AppSettings {
+  models: Record<EffortLevel, ModelSlot | null>;
+  keybindings: Keybindings;
+  highlightColors: Record<HighlightKey, string>;
+  visualMode: boolean;
+  /** Hover dwell before the image-search tooltip opens, ms. */
+  visualModeDwellMs: number;
+  hosting: { domain: string; onboardingEnabled: boolean };
+  flashcardSpecPath?: string;
+  quizSpecPath?: string;
+}
+
+export const DEFAULT_HIGHLIGHT_COLORS: Record<HighlightKey, string> = {
+  u: '#ffd54a',
+  i: '#7ec8ff',
+  o: '#ff9e80',
+  p: '#b59bff',
+};
+
+export const DEFAULT_KEYBINDINGS: Keybindings = {
+  highlightU: 'u',
+  highlightI: 'i',
+  highlightO: 'o',
+  highlightP: 'p',
+  pseudocodeSelect: 'ctrl+s',
+  commandPalette: 'meta+k',
+};
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  models: { quick: null, standard: null, deep: null },
+  keybindings: DEFAULT_KEYBINDINGS,
+  highlightColors: DEFAULT_HIGHLIGHT_COLORS,
+  visualMode: false,
+  visualModeDwellMs: 6000,
+  hosting: { domain: '', onboardingEnabled: false },
+};
+
+/** Whole-project persisted state, the unit the JSON store reads/writes. */
+export interface ProjectData {
+  project: Project;
+  papers: Paper[];
+  highlights: Highlight[];
+  workspaceDocs: WorkspaceDoc[];
+  mindmaps: Mindmap[];
+  glossary: GlossaryEntry[];
+  flashcards: Flashcard[];
+  quizQuestions: QuizQuestion[];
+  citations: CitationEntry[];
+  chats: ChatThread[];
+  factChecks: FactCheckResult[];
+}
+
+export function emptyProjectData(project: Project): ProjectData {
+  return {
+    project,
+    papers: [],
+    highlights: [],
+    workspaceDocs: [],
+    mindmaps: [],
+    glossary: [],
+    flashcards: [],
+    quizQuestions: [],
+    citations: [],
+    chats: [],
+    factChecks: [],
+  };
+}

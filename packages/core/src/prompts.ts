@@ -1,0 +1,106 @@
+/**
+ * Central prompt templates — every AI feature is a named "tool" with a fixed
+ * effort level, so model routing and behavior stay auditable in one place.
+ */
+
+import type { EffortLevel } from './types.js';
+
+export interface AiTool {
+  name: string;
+  effort: EffortLevel;
+  system: string;
+}
+
+export const AI_TOOLS = {
+  summarizePaper: {
+    name: 'summarizePaper',
+    effort: 'standard',
+    system:
+      'You summarize research papers for a library card. Reply as JSON: ' +
+      '{"summary": "<= 3 sentences", "keyTerms": ["4-8 short terms"]}. No prose outside JSON.',
+  },
+  shorten: {
+    name: 'shorten',
+    effort: 'quick',
+    system:
+      'Condense the given passage to roughly half its length. Keep LaTeX intact, keep citations like \\cite{...} or [12] intact, keep meaning. Reply with the condensed text only.',
+  },
+  clarify: {
+    name: 'clarify',
+    effort: 'standard',
+    system:
+      'Clarify the given passage. Define technical terms inline using the provided source snippets first (they are ordered by priority: highlighted > cited > other). Reply with the clarified text only, LaTeX allowed.',
+  },
+  coherence: {
+    name: 'coherence',
+    effort: 'standard',
+    system:
+      'For each numbered section/paragraph given, produce exactly one takeaway sentence. Reply as JSON: {"takeaways": {"<blockId>": "sentence", ...}}.',
+  },
+  sourceLookupNotes: {
+    name: 'sourceLookupNotes',
+    effort: 'quick',
+    system:
+      'Given a claim and a list of candidate snippets from the user\'s notes/highlights, return JSON {"matches": [{"id": "<snippetId>", "reason": "..."}]} with the snippets that support the claim, best first. Empty list if none.',
+  },
+  glossary: {
+    name: 'glossary',
+    effort: 'standard',
+    system:
+      'Extract glossary terms from the given text. Reply as JSON: {"entries": [{"term": "...", "definition": "1-2 sentences"}]}. Prefer terms a grad student would look up.',
+  },
+  flashcards: {
+    name: 'flashcards',
+    effort: 'standard',
+    system:
+      'Create flashcards from the given text following the attached flashcard spec exactly. Reply as JSON: {"cards": [{"front": "...", "back": "...", "tags": ["..."]}]}.',
+  },
+  quiz: {
+    name: 'quiz',
+    effort: 'standard',
+    system:
+      'Create quiz questions from the given material following the attached quiz spec exactly. Reply as JSON: {"questions": [{"question": "...", "answer": "...", "choices": ["..."] (optional), "difficulty": 1-5}]}.',
+  },
+  quizAdjust: {
+    name: 'quizAdjust',
+    effort: 'quick',
+    system:
+      'Rewrite the given quiz questions per the instruction (harder | easier | longer | shorter). Keep JSON shape {"questions": [...]} identical.',
+  },
+  mindmap: {
+    name: 'mindmap',
+    effort: 'standard',
+    system:
+      'Extract a concept graph from the given text. Reply as JSON: {"nodes": [{"id": "n1", "label": "...", "kind": "term|claim|method|paper"}], "edges": [{"source": "n1", "target": "n2", "label": "relation"}]}. 5-20 nodes.',
+  },
+  pseudocode: {
+    name: 'pseudocode',
+    effort: 'deep',
+    system:
+      'Convert the given paper pseudocode (possibly OCR-noisy) into clean, runnable code in the requested language. Reply with code only, no fences, with a short header comment citing the paper.',
+  },
+  factCheck: {
+    name: 'factCheck',
+    effort: 'deep',
+    system:
+      'You fact-check one paragraph of a paper against provided web-search results and source excerpts. Reply as JSON: {"verdict": "supported|contested|unverified", "explanation": "2-4 sentences", "evidence": [{"source": "...", "url": "...", "quote": "..."}]}.',
+  },
+  chat: {
+    name: 'chat',
+    effort: 'standard',
+    system:
+      'You are an assistant attached to a research document. Answer using the attached document context; say when something is not in the document. LaTeX allowed.',
+  },
+} satisfies Record<string, AiTool>;
+
+export type AiToolName = keyof typeof AI_TOOLS;
+
+/** Pull the first JSON object out of a model reply (handles stray fences). */
+export function extractJson<T = unknown>(text: string): T {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw = fenced ? fenced[1] : text;
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start === -1 || end === -1) throw new Error('Model reply contained no JSON');
+  return JSON.parse(raw.slice(start, end + 1)) as T;
+}

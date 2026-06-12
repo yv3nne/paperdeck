@@ -1,0 +1,17 @@
+{
+  "name": "paperdeck-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PaperDeck — research paper workbench for Apple Silicon Macs",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/desktop",
+    "build": "npm run build -w apps/desktop",
+    "dist:mac": "npm run dist:mac -w apps/desktop",
+    "server": "npm run dev -w server"
+  }
+}

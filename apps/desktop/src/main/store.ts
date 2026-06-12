@@ -1,0 +1,179 @@
+import { app } from 'electron';
+import { promises as fs } from 'fs';
+import path from 'path';
+import {
+  AppSettings,
+  DEFAULT_SETTINGS,
+  Project,
+  ProjectData,
+  emptyProjectData,
+} from '@paperdeck/core';
+
+/**
+ * Local persistence: one JSON file per project plus settings.json, all under
+ * userData. Atomic writes (tmp + rename). The same ProjectData blob is what
+ * the hosted server stores per user, so sync is a straight PUT.
+ */
+
+function dataDir(): string {
+  return path.join(app.getPath('userData'), 'projects');
+}
+
+export function paperdeckHome(): string {
+  return process.env.PAPERDECK_HOME ?? path.join(app.getPath('home'), 'PaperDeck');
+}
+
+export function inboxDir(): string {
+  return process.env.PAPERDECK_INBOX ?? path.join(paperdeckHome(), 'inbox');
+}
+
+export function papersDir(): string {
+  return path.join(paperdeckHome(), 'papers');
+}
+
+export function specsDir(): string {
+  return path.join(app.getPath('userData'), 'specs');
+}
+
+async function ensureDirs(): Promise<void> {
+  for (const d of [dataDir(), inboxDir(), papersDir(), specsDir()]) {
+    await fs.mkdir(d, { recursive: true });
+  }
+}
+
+async function writeAtomic(file: string, content: string): Promise<void> {
+  const tmp = file + '.tmp';
+  await fs.writeFile(tmp, content, 'utf8');
+  await fs.rename(tmp, file);
+}
+
+export async function initStore(): Promise<void> {
+  await ensureDirs();
+  await ensureDefaultSpecs();
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  try {
+    const raw = await fs.readFile(path.join(app.getPath('userData'), 'settings.json'), 'utf8');
+    const loaded = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...loaded,
+      keybindings: { ...DEFAULT_SETTINGS.keybindings, ...loaded.keybindings },
+      highlightColors: { ...DEFAULT_SETTINGS.highlightColors, ...loaded.highlightColors },
+      models: { ...DEFAULT_SETTINGS.models, ...loaded.models },
+      hosting: { ...DEFAULT_SETTINGS.hosting, ...loaded.hosting },
+    };
+  } catch {
+    return structuredClone(DEFAULT_SETTINGS);
+  }
+}
+
+export async function saveSettings(s: AppSettings): Promise<void> {
+  await writeAtomic(path.join(app.getPath('userData'), 'settings.json'), JSON.stringify(s, null, 2));
+}
+
+export async function listProjects(): Promise<Project[]> {
+  const files = await fs.readdir(dataDir()).catch(() => [] as string[]);
+  const projects: Project[] = [];
+  for (const f of files) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const raw = await fs.readFile(path.join(dataDir(), f), 'utf8');
+      projects.push((JSON.parse(raw) as ProjectData).project);
+    } catch {
+      /* skip corrupt file */
+    }
+  }
+  return projects.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function loadProject(id: string): Promise<ProjectData | null> {
+  try {
+    const raw = await fs.readFile(path.join(dataDir(), `${id}.json`), 'utf8');
+    return JSON.parse(raw) as ProjectData;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveProject(data: ProjectData): Promise<void> {
+  await writeAtomic(path.join(dataDir(), `${data.project.id}.json`), JSON.stringify(data));
+}
+
+export async function createProject(name: string): Promise<ProjectData> {
+  const project: Project = {
+    id: `prj_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+    name,
+    createdAt: new Date().toISOString(),
+    codeFolder: null,
+  };
+  const data = emptyProjectData(project);
+  await saveProject(data);
+  return data;
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await fs.rm(path.join(dataDir(), `${id}.json`), { force: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* Spec files: editable instruction files driving flashcard/quiz gen.  */
+/* ------------------------------------------------------------------ */
+
+const DEFAULT_FLASHCARD_SPEC = `# Flashcard generation spec
+# Edit freely — this whole file is given to the model verbatim.
+
+target: anki            # anki | remnote
+style: qa               # qa | cloze | mixed
+max_cards_per_request: 12
+
+rules:
+- One atomic fact per card, no "list three things" cards.
+- Front is a question or cue, never a copied sentence.
+- Back is the minimal complete answer; formulas in LaTeX ($...$).
+- Tag every card with the source paper's citeKey when known.
+
+# Export formats
+# anki:    TSV "front<TAB>back<TAB>tags" — File > Import in Anki.
+# remnote: "front >> back" lines, one per card.
+`;
+
+const DEFAULT_QUIZ_SPEC = `# Quiz generation spec
+# Edit freely — this whole file is given to the model verbatim.
+
+default_count: 8
+mix:
+  recall: 0.4        # direct factual questions
+  application: 0.4   # apply the concept to a new mini-scenario
+  multiple_choice: 0.2
+
+rules:
+- Difficulty 1-5 must be honest: 5 means synthesis across sections.
+- Multiple choice gets exactly 4 choices, one correct, plausible distractors.
+- Prefer questions whose answers appear in highlighted or cited material.
+- Answers must be self-contained (gradable without the paper open).
+`;
+
+async function ensureDefaultSpecs(): Promise<void> {
+  const flash = path.join(specsDir(), 'flashcards.md');
+  const quiz = path.join(specsDir(), 'quiz.md');
+  try {
+    await fs.access(flash);
+  } catch {
+    await fs.writeFile(flash, DEFAULT_FLASHCARD_SPEC, 'utf8');
+  }
+  try {
+    await fs.access(quiz);
+  } catch {
+    await fs.writeFile(quiz, DEFAULT_QUIZ_SPEC, 'utf8');
+  }
+}
+
+export async function readSpec(kind: 'flashcards' | 'quiz'): Promise<string> {
+  return fs.readFile(path.join(specsDir(), `${kind}.md`), 'utf8');
+}
+
+export async function writeSpec(kind: 'flashcards' | 'quiz', content: string): Promise<void> {
+  await writeAtomic(path.join(specsDir(), `${kind}.md`), content);
+}

@@ -1,0 +1,22 @@
+# PaperDeck reverse proxy.
+#
+# DOMAIN is set once, globally, in .env next to docker-compose.yml — change it
+# there and run `docker compose up -d` again; Caddy re-issues certificates for
+# the new hostname automatically.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	# Certificates from Buypass (EU-based CA) with a P-384 elliptic-curve key.
+	# Fallback to Let's Encrypt: simply remove the `issuer` line below.
+	tls {
+		issuer acme https://api.buypass.com/acme/directory
+		key_type p384
+	}
+
+	encode gzip
+
+	reverse_proxy api:8080
+}
