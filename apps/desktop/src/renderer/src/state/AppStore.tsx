@@ -61,6 +61,10 @@ interface StoreShape {
   readerPaperId: string | null;
   openPaper: (paperId: string, page?: number) => void;
   readerTargetPage: number | null;
+  /** Term to focus/mark when the Glossary opens (from reader "Search in glossary"). */
+  glossaryFocus: string | null;
+  searchInGlossary: (term: string) => void;
+  clearGlossaryFocus: () => void;
   toasts: Toast[];
   toast: (text: string, kind?: 'info' | 'error') => void;
   busy: string | null;
@@ -91,6 +95,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<ViewName>('library');
   const [readerPaperId, setReaderPaperId] = useState<string | null>(null);
   const [readerTargetPage, setReaderTargetPage] = useState<number | null>(null);
+  const [glossaryFocus, setGlossaryFocus] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
@@ -178,6 +183,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setView('reader');
   }, []);
 
+  const searchInGlossary = useCallback((term: string) => {
+    setGlossaryFocus(term);
+    setView('glossary');
+  }, []);
+
+  const clearGlossaryFocus = useCallback(() => setGlossaryFocus(null), []);
+
   const prompt = useCallback(
     (message: string, defaultValue = '') =>
       new Promise<string | null>((resolve) => {
@@ -218,6 +230,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       readerPaperId,
       openPaper,
       readerTargetPage,
+      glossaryFocus,
+      searchInGlossary,
+      clearGlossaryFocus,
       toasts,
       toast,
       busy,
@@ -243,6 +258,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       readerPaperId,
       openPaper,
       readerTargetPage,
+      glossaryFocus,
+      searchInGlossary,
+      clearGlossaryFocus,
       toasts,
       toast,
       busy,

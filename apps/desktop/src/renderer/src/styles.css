@@ -110,7 +110,13 @@ h3 { font-size: 14px; margin: 0 0 8px; color: var(--fg-dim); text-transform: upp
 .textlayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; }
 .textlayer span { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; }
 .textlayer ::selection { background: rgba(122,162,255,0.35); }
-.hlrect { position: absolute; border-radius: 2px; mix-blend-mode: multiply; pointer-events: auto; }
+/* Highlights paint above the text layer but must not capture the mouse, or
+   text under them can no longer be selected. Right-click on a highlight is
+   handled by hit-testing at the page level instead. */
+.hlrect { position: absolute; border-radius: 2px; mix-blend-mode: multiply; pointer-events: none; }
+.zoomctl { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; }
+.hlgroup { margin-bottom: 10px; }
+.hlgroup-head { padding: 2px 0 4px 8px; font-weight: 600; opacity: 0.85; }
 .sidepanel {
   width: 330px; min-width: 330px; border-left: 1px solid var(--line);
   background: var(--bg2); overflow: auto; padding: 12px;
@@ -189,11 +195,17 @@ h3 { font-size: 14px; margin: 0 0 8px; color: var(--fg-dim); text-transform: upp
 /* ---------- tables / lists ---------- */
 .rowlist .row { display: flex; gap: 10px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 9px 2px; }
 .rowlist .row .grow { flex: 1; min-width: 0; }
+.rowlist .row.marked { background: rgba(122,162,255,0.16); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--accent); }
 .card { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
 .formgrid { display: grid; grid-template-columns: 170px 1fr; gap: 9px 12px; align-items: center; }
 .flashcard-review { max-width: 560px; margin: 40px auto; text-align: center; }
 .flashcard-face { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 38px 26px; font-size: 17px; min-height: 130px; }
 .gradebtns { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
+.choice { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; }
+.choice:hover:not(:disabled) { border-color: var(--accent); }
+.choice.correct { border-color: #5ad17f; background: rgba(90,209,127,0.16); }
+.choice.wrong { border-color: #ff6b6b; background: rgba(255,107,107,0.16); }
+.choice:disabled { cursor: default; }
 .factrow { display: flex; gap: 14px; border-bottom: 1px solid var(--line); padding: 10px 0; }
 .factrow .para { flex: 1.4; min-width: 0; font-size: 13px; }
 .factrow .verdictbox { flex: 1; min-width: 0; font-size: 12.5px; }

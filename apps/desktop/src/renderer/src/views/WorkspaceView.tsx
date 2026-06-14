@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import katex from 'katex';
 import { Block, WorkspaceDoc, bibFileFor, extractJson } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc, newId } from '../lib/ipc';
@@ -25,6 +26,142 @@ import { ensureWorkspaceDoc, PseudocodeModal } from './ReaderView';
  */
 
 const LEVEL_COLORS = ['var(--lvl1)', 'var(--lvl2)', 'var(--lvl3)', 'var(--lvl4)'];
+
+/* ------------------------------------------------------------------ */
+/* synthesis export (.tex / .pdf)                                      */
+/* ------------------------------------------------------------------ */
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'synthesis';
+}
+
+/** Escape characters that are special in LaTeX text mode (outside math). */
+function escapeTexText(s: string): string {
+  return s
+    .replace(/\\/g, '\\textbackslash{}')
+    .replace(/([&%$#_{}])/g, '\\$1')
+    .replace(/~/g, '\\textasciitilde{}')
+    .replace(/\^/g, '\\textasciicircum{}');
+}
+
+/** Convert a block's markdown-ish text to LaTeX, preserving $...$ math spans. */
+function inlineToTex(text: string): string {
+  // Split on math so we only escape the prose, leaving math verbatim.
+  const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    out += inlineProseToTex(text.slice(last, m.index));
+    out += m[1] != null ? `\\[${m[1]}\\]` : `$${m[2]}$`;
+    last = m.index + m[0].length;
+  }
+  out += inlineProseToTex(text.slice(last));
+  return out;
+}
+
+function inlineProseToTex(s: string): string {
+  return escapeTexText(s)
+    .replace(/\*\*([^*]+)\*\*/g, '\\textbf{$1}')
+    .replace(/\*([^*\n]+)\*/g, '\\emph{$1}');
+}
+
+function docToLatex(title: string, blocks: Block[]): string {
+  const SECTION = ['section', 'subsection', 'subsubsection', 'paragraph'];
+  const body = blocks
+    .map((b) => {
+      const t = b.text.trim();
+      if (!t) return '';
+      if (b.type === 'heading') {
+        const cmd = SECTION[Math.min(3, Math.max(1, b.level ?? 1)) - 1];
+        return `\\${cmd}{${inlineProseToTex(t)}}`;
+      }
+      if (b.type === 'latex') {
+        // Already math/LaTeX; if it lacks delimiters wrap as display math.
+        return /\$|\\\[|\\begin/.test(t) ? inlineToTex(t) : `\\[\n${t}\n\\]`;
+      }
+      if (b.type === 'code') return `\\begin{verbatim}\n${t}\n\\end{verbatim}`;
+      return inlineToTex(t);
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  return `\\documentclass[11pt]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage{amsmath,amssymb}
+\\usepackage[margin=1in]{geometry}
+\\usepackage{hyperref}
+\\title{${inlineProseToTex(title)}}
+\\date{}
+\\begin{document}
+\\maketitle
+
+${body}
+
+\\end{document}
+`;
+}
+
+/** Render math to static HTML so the PDF export needs no client JS. */
+function texToHtml(text: string): string {
+  const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    out += escInline(text.slice(last, m.index));
+    try {
+      out += katex.renderToString(m[1] ?? m[2], {
+        displayMode: m[1] != null,
+        throwOnError: false,
+      });
+    } catch {
+      out += esc(m[0]);
+    }
+    last = m.index + m[0].length;
+  }
+  out += escInline(text.slice(last));
+  return out;
+
+  function escInline(s: string): string {
+    return esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br/>');
+  }
+}
+
+function docToHtml(title: string, blocks: Block[]): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const body = blocks
+    .map((b) => {
+      const t = b.text.trim();
+      if (!t) return '';
+      if (b.type === 'heading') {
+        const lvl = Math.min(4, Math.max(1, b.level ?? 1));
+        return `<h${lvl}>${texToHtml(t)}</h${lvl}>`;
+      }
+      if (b.type === 'code') return `<pre>${esc(t)}</pre>`;
+      return `<p>${texToHtml(t)}</p>`;
+    })
+    .filter(Boolean)
+    .join('\n');
+  // Inline KaTeX stylesheet so the offscreen renderer styles math correctly.
+  const katexCss = `https://cdn.jsdelivr.net/npm/katex@${(katex as { version?: string }).version ?? '0.16.9'}/dist/katex.min.css`;
+  return `<!doctype html><html><head><meta charset="utf-8"/>
+<link rel="stylesheet" href="${katexCss}"/>
+<style>
+  body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.5; color: #111; max-width: 720px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 1.7em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } h4 { font-size: 1em; }
+  pre { background: #f4f4f6; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 0.9em; }
+  p { margin: 0 0 0.8em; }
+</style></head><body>
+<h1>${esc(title)}</h1>
+${body}
+</body></html>`;
+}
 
 export function WorkspaceView() {
   const { data, mutate, toast, setBusy, openPaper, settings, setView, prompt } = useStore();
@@ -317,6 +454,25 @@ export function WorkspaceView() {
     if (path) toast(`BibTeX exported → ${path}`);
   };
 
+  const exportTex = async () => {
+    const tex = docToLatex(doc.title, doc.blocks);
+    const path = await ipc.dialog.saveFile(`${slugify(doc.title)}.tex`, tex);
+    if (path) toast(`LaTeX exported → ${path}`);
+  };
+
+  const exportPdf = async () => {
+    setBusy('Rendering PDF…');
+    try {
+      const html = docToHtml(doc.title, doc.blocks);
+      const path = await ipc.dialog.savePdf(`${slugify(doc.title)}.pdf`, html);
+      if (path) toast(`PDF exported → ${path}`);
+    } catch (e) {
+      toast(String((e as Error).message ?? e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const fullText = () =>
     Promise.resolve(
       doc.blocks
@@ -365,6 +521,8 @@ export function WorkspaceView() {
         <button className={coherence ? 'small primary' : 'small'} onClick={() => setCoherence(!coherence)}>
           Coherence panel
         </button>
+        <button className="small" onClick={() => void exportTex()}>Export .tex</button>
+        <button className="small" onClick={() => void exportPdf()}>Export .pdf</button>
         <button className="small" onClick={() => void exportBib()}>Export BibTeX ({data.citations.length})</button>
       </div>
 

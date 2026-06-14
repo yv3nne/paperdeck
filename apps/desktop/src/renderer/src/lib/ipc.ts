@@ -26,6 +26,9 @@ export const ipc = {
     pickPdfs: (): Promise<string[]> => inv('dialog:pickPdfs'),
     saveFile: (name: string, content: string): Promise<string | null> =>
       inv('dialog:saveFile', name, content),
+    /** Render an HTML document to PDF (Electron printToPDF) and save it. */
+    savePdf: (name: string, html: string): Promise<string | null> =>
+      inv('dialog:savePdf', name, html),
   },
   import: {
     folder: (projectId: string, folder: string, from: 'folder' | 'zotero' | 'preview') =>

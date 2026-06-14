@@ -108,6 +108,39 @@ function splitRow(line: string): string[] {
     .map((c) => c.trim());
 }
 
+/**
+ * Make raw extracted text safe to feed the math renderer. PDF-extracted
+ * excerpts (and slices of them) often contain an odd number of `$` — a real
+ * one paired with a stray currency sign, or a `$...$` cut in half by slicing.
+ * Left as-is, KaTeX swallows everything to the end of the string. We neutralize
+ * any unbalanced `$` / `$$` so the surrounding text still renders.
+ */
+export function safeLatex(text: string): string {
+  if (!text) return text;
+  // Count unescaped single-$ delimiters (after removing $$ display pairs).
+  const noDisplay = text.replace(/\$\$/g, '');
+  const singles = (noDisplay.match(/(?<!\\)\$/g) ?? []).length;
+  const displays = (text.match(/\$\$/g) ?? []).length;
+  let out = text;
+  if (displays % 2 !== 0) {
+    // Drop the last $$ to balance display math.
+    const idx = out.lastIndexOf('$$');
+    out = out.slice(0, idx) + out.slice(idx + 2);
+  }
+  if (singles % 2 !== 0) {
+    // Escape the last lone $ so it renders as a literal dollar sign.
+    const idx = out.lastIndexOf('$');
+    out = out.slice(0, idx) + '\\$' + out.slice(idx + 1);
+  }
+  return out;
+}
+
+/** Truncate to `max` chars without cutting a `$...$` math span in half. */
+export function clampLatex(text: string, max: number): string {
+  if (text.length <= max) return safeLatex(text);
+  return safeLatex(text.slice(0, max).replace(/\s+\S*$/, '')) + '…';
+}
+
 export function Latex({ text }: { text: string }) {
   const blocks = useMemo(() => renderBlocks(text), [text]);
   return <div className="md">{blocks}</div>;

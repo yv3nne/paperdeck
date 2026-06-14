@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { freshSrs, GlossaryEntry } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
-import { ipc } from '../lib/ipc';
+import { ipc, newId } from '../lib/ipc';
 import { Latex } from '../components/Latex';
 import { extractFullText } from '../lib/pdf';
 import { makeGlossary } from '../lib/aiActions';
@@ -10,14 +11,50 @@ import { makeGlossary } from '../lib/aiActions';
  * every entry keeps backlinks to where it came from.
  */
 export function GlossaryView() {
-  const { data, mutate, toast, setBusy, openPaper } = useStore();
+  const { data, mutate, toast, setBusy, openPaper, glossaryFocus, clearGlossaryFocus } = useStore();
   const [filter, setFilter] = useState('');
+  const [marked, setMarked] = useState<string | null>(null);
+  const rowEls = useRef(new Map<string, HTMLDivElement>());
+
+  // Reader "Search in glossary": filter to the term, mark + scroll to the best match.
+  useEffect(() => {
+    if (!glossaryFocus || !data) return;
+    const term = glossaryFocus.trim();
+    setFilter(term);
+    const lower = term.toLowerCase();
+    const hit =
+      data.glossary.find((g) => g.term.toLowerCase() === lower) ??
+      data.glossary.find((g) => lower.includes(g.term.toLowerCase()) || g.term.toLowerCase().includes(lower));
+    setMarked(hit?.id ?? null);
+    if (hit) {
+      setTimeout(() => rowEls.current.get(hit.id)?.scrollIntoView({ block: 'center' }), 60);
+    } else {
+      toast(`“${term}” isn’t in the glossary yet`);
+    }
+    clearGlossaryFocus();
+  }, [glossaryFocus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data) return null;
 
   const entries = data.glossary
     .filter((g) => g.term.toLowerCase().includes(filter.toLowerCase()))
     .sort((a, b) => a.term.localeCompare(b.term));
+
+  const makeFlashcardFrom = (g: GlossaryEntry) => {
+    mutate((d) => {
+      d.flashcards.push({
+        id: newId('fc'),
+        projectId: d.project.id,
+        front: g.term,
+        back: g.definition,
+        tags: ['glossary'],
+        sourceRef: g.sources[0],
+        srs: freshSrs(),
+        createdAt: new Date().toISOString(),
+      });
+    });
+    toast(`Flashcard created for “${g.term}”`);
+  };
 
   const generateFromPapers = async () => {
     if (!data.papers.length) return toast('Import papers first');
@@ -71,16 +108,41 @@ export function GlossaryView() {
   return (
     <>
       <div className="toolbar">
-        <input placeholder="Filter terms…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input
+          placeholder="Search terms…"
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setMarked(null);
+          }}
+        />
         <button onClick={() => void generateFromPapers()}>✨ Generate from papers</button>
         <button onClick={() => void updateFromWeb()}>🌐 Update from web</button>
+        {filter && (
+          <button
+            onClick={() => {
+              if (!entries.length) return toast('No matching terms');
+              entries.forEach(makeFlashcardFrom);
+              toast(`${entries.length} flashcards created from results`);
+            }}
+          >
+            🃏 Cards from results ({entries.length})
+          </button>
+        )}
         <div className="grow" />
         <span className="muted small">{data.glossary.length} terms</span>
       </div>
       <div className="viewbody">
         <div className="rowlist">
           {entries.map((g) => (
-            <div className="row" key={g.id}>
+            <div
+              className={`row ${marked === g.id ? 'marked' : ''}`}
+              key={g.id}
+              ref={(el) => {
+                if (el) rowEls.current.set(g.id, el);
+                else rowEls.current.delete(g.id);
+              }}
+            >
               <strong style={{ minWidth: 200 }}>{g.term}</strong>
               <div className="grow">
                 <Latex text={g.definition} />
@@ -108,6 +170,9 @@ export function GlossaryView() {
                   )}
                 </div>
               </div>
+              <button className="small" title="Make a flashcard" onClick={() => makeFlashcardFrom(g)}>
+                🃏
+              </button>
               <button
                 className="small"
                 onClick={() => mutate((d) => (d.glossary = d.glossary.filter((x) => x.id !== g.id)))}

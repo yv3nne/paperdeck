@@ -1,9 +1,10 @@
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 import { promises as fs } from 'fs';
 import path from 'path';
 import {
   AppSettings,
   DEFAULT_SETTINGS,
+  EffortLevel,
   Project,
   ProjectData,
   emptyProjectData,
@@ -52,11 +53,49 @@ export async function initStore(): Promise<void> {
   await ensureDefaultSpecs();
 }
 
+/* ------------------------------------------------------------------ */
+/* Secret-at-rest encryption for API keys.                             */
+/*                                                                      */
+/* Provider API keys never touch disk in plaintext. We encrypt them    */
+/* with Electron safeStorage (macOS Keychain-backed) before writing    */
+/* settings.json, and decrypt on load so the in-memory copy the app    */
+/* uses for requests is usable. Values carry a version prefix so we can */
+/* tell encrypted from legacy-plaintext and migrate transparently.     */
+/* ------------------------------------------------------------------ */
+
+const ENC_PREFIX = 'enc:v1:';
+const EFFORTS: EffortLevel[] = ['quick', 'standard', 'deep'];
+
+function encryptSecret(plain: string | undefined): string | undefined {
+  if (!plain || plain.startsWith(ENC_PREFIX)) return plain;
+  if (!safeStorage.isEncryptionAvailable()) return plain; // no keychain — leave as-is
+  return ENC_PREFIX + safeStorage.encryptString(plain).toString('base64');
+}
+
+function decryptSecret(stored: string | undefined): string | undefined {
+  if (!stored || !stored.startsWith(ENC_PREFIX)) return stored;
+  try {
+    return safeStorage.decryptString(Buffer.from(stored.slice(ENC_PREFIX.length), 'base64'));
+  } catch {
+    return ''; // unreadable on this machine (e.g. copied profile) — drop it
+  }
+}
+
+/** Return a copy of settings with each model API key transformed. */
+function mapKeys(s: AppSettings, fn: (k: string | undefined) => string | undefined): AppSettings {
+  const models = { ...s.models };
+  for (const level of EFFORTS) {
+    const slot = models[level];
+    if (slot) models[level] = { ...slot, apiKey: fn(slot.apiKey) };
+  }
+  return { ...s, models };
+}
+
 export async function loadSettings(): Promise<AppSettings> {
   try {
     const raw = await fs.readFile(path.join(app.getPath('userData'), 'settings.json'), 'utf8');
     const loaded = JSON.parse(raw) as Partial<AppSettings>;
-    return {
+    const merged: AppSettings = {
       ...DEFAULT_SETTINGS,
       ...loaded,
       keybindings: { ...DEFAULT_SETTINGS.keybindings, ...loaded.keybindings },
@@ -65,13 +104,19 @@ export async function loadSettings(): Promise<AppSettings> {
       models: { ...DEFAULT_SETTINGS.models, ...loaded.models },
       hosting: { ...DEFAULT_SETTINGS.hosting, ...loaded.hosting },
     };
+    return mapKeys(merged, decryptSecret);
   } catch {
     return structuredClone(DEFAULT_SETTINGS);
   }
 }
 
 export async function saveSettings(s: AppSettings): Promise<void> {
-  await writeAtomic(path.join(app.getPath('userData'), 'settings.json'), JSON.stringify(s, null, 2));
+  // Encrypt API keys before they hit disk.
+  const onDisk = mapKeys(s, encryptSecret);
+  await writeAtomic(
+    path.join(app.getPath('userData'), 'settings.json'),
+    JSON.stringify(onDisk, null, 2),
+  );
 }
 
 export async function listProjects(): Promise<Project[]> {

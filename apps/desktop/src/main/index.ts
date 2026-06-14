@@ -141,6 +141,28 @@ function registerIpc(): void {
     await fs.writeFile(r.filePath, content, 'utf8');
     return r.filePath;
   });
+  ipcMain.handle('dialog:savePdf', async (_e, defaultName: string, html: string) => {
+    const r = await dialog.showSaveDialog({ defaultPath: defaultName });
+    if (r.canceled || !r.filePath) return null;
+    // Render the supplied HTML in an offscreen window, then print it to PDF.
+    const offscreen = new BrowserWindow({
+      show: false,
+      webPreferences: { offscreen: true, sandbox: true },
+    });
+    try {
+      await offscreen.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+      // Give web fonts / KaTeX a beat to lay out before snapshotting.
+      await new Promise((res) => setTimeout(res, 250));
+      const pdf = await offscreen.webContents.printToPDF({
+        printBackground: true,
+        margins: { marginType: 'default' },
+      });
+      await fs.writeFile(r.filePath, pdf);
+      return r.filePath;
+    } finally {
+      offscreen.destroy();
+    }
+  });
   ipcMain.handle(
     'import:folder',
     async (_e, projectId: string, folder: string, from: 'folder' | 'zotero' | 'preview') => {

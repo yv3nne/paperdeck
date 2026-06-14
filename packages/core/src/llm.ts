@@ -20,11 +20,34 @@ export class LlmError extends Error {
   }
 }
 
+/**
+ * Refuse to send API keys / prompts over a cleartext connection. HTTPS is
+ * required for any remote host; plain http is tolerated only for loopback
+ * (a local Ollama / self-hosted gateway on the same machine).
+ */
+function assertSecureUrl(url: string): void {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new LlmError(`Invalid endpoint URL: ${url}`);
+  }
+  if (u.protocol === 'https:') return;
+  const loopback =
+    u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1';
+  if (u.protocol === 'http:' && loopback) return;
+  throw new LlmError(
+    `Refusing to send credentials over an insecure connection (${u.protocol}//${u.hostname}). Use https://.`,
+  );
+}
+
 export async function complete(slot: ModelSlot, req: LlmRequest): Promise<string> {
   const max = req.maxTokens ?? 2048;
   switch (slot.provider) {
     case 'anthropic': {
-      const res = await fetch((slot.baseUrl ?? 'https://api.anthropic.com') + '/v1/messages', {
+      const url = (slot.baseUrl ?? 'https://api.anthropic.com') + '/v1/messages';
+      assertSecureUrl(url);
+      const res = await fetch(url, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -52,7 +75,9 @@ export async function complete(slot: ModelSlot, req: LlmRequest): Promise<string
           : slot.provider === 'mistral'
             ? 'https://api.mistral.ai/v1'
             : 'http://localhost:11434/v1');
-      const res = await fetch(base + '/chat/completions', {
+      const url = base + '/chat/completions';
+      assertSecureUrl(url);
+      const res = await fetch(url, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -74,9 +99,9 @@ export async function complete(slot: ModelSlot, req: LlmRequest): Promise<string
     }
     case 'gemini': {
       const base = slot.baseUrl ?? 'https://generativelanguage.googleapis.com';
-      const res = await fetch(
-        `${base}/v1beta/models/${slot.model}:generateContent?key=${slot.apiKey}`,
-        {
+      const url = `${base}/v1beta/models/${slot.model}:generateContent?key=${slot.apiKey}`;
+      assertSecureUrl(url);
+      const res = await fetch(url, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({

@@ -113,8 +113,53 @@ function isUniqueViolation(err: unknown): boolean {
 
 const app = express();
 app.disable('x-powered-by');
+// Behind Caddy (TLS terminator) — trust the first proxy hop so req.ip is the
+// real client address (used by the auth rate limiter) and not Caddy's.
+app.set('trust proxy', 1);
+
+// Security headers on every response. TLS is terminated by Caddy; HSTS here is
+// belt-and-suspenders so the policy ships even if the proxy config drifts.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  next();
+});
+
 // Project blobs can be large (page-1 thumbnails are inlined as data URLs).
 app.use(express.json({ limit: '50mb' }));
+
+/**
+ * Minimal in-memory per-IP rate limiter (no extra dependency). Guards the auth
+ * endpoints against credential brute-forcing. For a multi-instance deployment,
+ * swap this for a shared store (Redis) keyed the same way.
+ */
+function rateLimit(opts: { windowMs: number; max: number }) {
+  const hits = new Map<string, { count: number; reset: number }>();
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const now = Date.now();
+    const key = req.ip ?? 'unknown';
+    const rec = hits.get(key);
+    if (!rec || rec.reset <= now) {
+      hits.set(key, { count: 1, reset: now + opts.windowMs });
+    } else {
+      rec.count += 1;
+      if (rec.count > opts.max) {
+        res.setHeader('Retry-After', Math.ceil((rec.reset - now) / 1000).toString());
+        res.status(429).json({ error: 'too many requests — slow down and try again later' });
+        return;
+      }
+    }
+    // Opportunistic cleanup so the map can't grow unbounded.
+    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
+    next();
+  };
+}
+
+// 10 attempts / 15 min / IP on the credential endpoints.
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
 
 // --- Health ----------------------------------------------------------------
 
@@ -129,7 +174,7 @@ app.get('/healthz', wrap(async (_req, res) => {
 
 // --- Auth ------------------------------------------------------------------
 
-app.post('/auth/register', wrap(async (req, res) => {
+app.post('/auth/register', authLimiter, wrap(async (req, res) => {
   const parsed = credentialsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'invalid body' });
@@ -167,7 +212,7 @@ app.post('/auth/register', wrap(async (req, res) => {
   }
 }));
 
-app.post('/auth/login', wrap(async (req, res) => {
+app.post('/auth/login', authLimiter, wrap(async (req, res) => {
   const parsed = credentialsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'email and password are required' });

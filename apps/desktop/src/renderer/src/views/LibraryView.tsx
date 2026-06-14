@@ -128,12 +128,20 @@ export function LibraryView() {
       const text = await extractFullText(paper.filePath, 12);
       const reply = await ipc.ai(
         'summarizePaper',
-        `TITLE: ${paper.title}\n\n${text.slice(0, 18000)}`,
+        `FILENAME TITLE (unreliable): ${paper.title}\n\n${text.slice(0, 18000)}`,
       );
-      const parsed = extractJson<{ summary: string; keyTerms: string[] }>(reply);
+      const parsed = extractJson<{
+        title?: string;
+        authors?: string[];
+        summary: string;
+        keyTerms: string[];
+      }>(reply);
       mutate((d) => {
         const p = d.papers.find((x) => x.id === paper.id);
         if (p) {
+          // Replace filename-derived metadata with what the model recovered.
+          if (parsed.title?.trim()) p.title = parsed.title.trim();
+          if (parsed.authors?.length) p.authors = parsed.authors;
           p.summary = parsed.summary;
           p.keyTerms = parsed.keyTerms ?? [];
         }
@@ -183,7 +191,7 @@ export function LibraryView() {
 
   const cardMenu = (paper: Paper): MenuEntry[] => [
     { label: '📖 Open in reader', onClick: () => openPaper(paper.id) },
-    { label: '✨ Generate summary + key terms', onClick: () => void summarize(paper) },
+    { label: '✨ Analyze — title, authors, summary, key terms', onClick: () => void summarize(paper) },
     {
       label: '🖍 Auto-highlight (AI, color-coded)',
       onClick: () =>

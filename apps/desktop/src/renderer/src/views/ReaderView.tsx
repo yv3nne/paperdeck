@@ -16,7 +16,7 @@ import { ContextMenu, MenuEntry } from '../components/ContextMenu';
 import { ChatPanel } from '../components/ChatPanel';
 import { FactCheckPanel } from '../components/FactCheckPanel';
 import { ExplainPanel } from '../components/ExplainPanel';
-import { Latex } from '../components/Latex';
+import { Latex, clampLatex } from '../components/Latex';
 import { showImageTooltip, useVisualHover } from '../components/ImageTooltip';
 import {
   clarify,
@@ -130,6 +130,11 @@ function PdfPage({
   const [visible, setVisible] = useState(pageNum <= 3);
   const area = useRef<{ x0: number; y0: number } | null>(null);
   const [areaRect, setAreaRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  // Re-rasterize at the new scale when the zoom (page width) changes.
+  useEffect(() => {
+    setRendered(false);
+  }, [width]);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -301,7 +306,7 @@ function PdfPage({
 type SideTab = 'highlights' | 'latex' | 'factcheck';
 
 export function ReaderView() {
-  const { data, mutate, settings, readerPaperId, readerTargetPage, toast, setBusy, setView, playAudiobook } =
+  const { data, mutate, settings, readerPaperId, readerTargetPage, toast, setBusy, setView, playAudiobook, searchInGlossary } =
     useStore();
   const paper: Paper | undefined = data?.papers.find((p) => p.id === readerPaperId);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -313,6 +318,7 @@ export function ReaderView() {
   const [sourcesModal, setSourcesModal] = useState<{ title: string; matches: SourceMatch[] } | null>(null);
   const [codeModal, setCodeModal] = useState<{ text: string } | null>(null);
   const [explain, setExplain] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
   const pageEls = useRef(new Map<number, HTMLDivElement>());
   const pagesRef = useRef<HTMLDivElement>(null);
 
@@ -454,6 +460,10 @@ export function ReaderView() {
       label: '🎓 Explain — learning track, videos, papers',
       onClick: () => setExplain(text),
     },
+    {
+      label: '🔍 Search in glossary',
+      onClick: () => searchInGlossary(text),
+    },
     { sep: true },
     { heading: 'Highlight' },
     {
@@ -539,16 +549,47 @@ export function ReaderView() {
       onClick: () => setCodeModal({ text }),
     },
     {
-      label: '🖼 Visual lookup',
-      onClick: () => showImageTooltip(text.slice(0, 60), x, y),
+      label: paper.keyTerms.length ? '🖼 Visual lookup (+ paper key terms)' : '🖼 Visual lookup',
+      onClick: () => {
+        // If the paper was summarised, bias image search with its key terms.
+        const terms = paper.keyTerms.slice(0, 3).join(' ');
+        const query = terms ? `${text.slice(0, 50)} ${terms}` : text.slice(0, 60);
+        showImageTooltip(query, x, y);
+      },
     },
   ];
+
+  /** Hit-test highlight rects under a screen point (rects are pointer-transparent). */
+  const highlightAtPoint = (clientX: number, clientY: number): Highlight | null => {
+    for (const h of highlights) {
+      for (const r of h.rects) {
+        const pageEl = pageEls.current.get(r.page);
+        if (!pageEl) continue;
+        const pr = pageEl.getBoundingClientRect();
+        const x = pr.left + r.x * pr.width;
+        const y = pr.top + r.y * pr.height;
+        if (
+          clientX >= x &&
+          clientX <= x + r.w * pr.width &&
+          clientY >= y &&
+          clientY <= y + r.h * pr.height
+        )
+          return h;
+      }
+    }
+    return null;
+  };
 
   const onReaderContext = (e: React.MouseEvent) => {
     e.preventDefault();
     const text = window.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? '';
-    if (!text) return;
-    setMenu({ x: e.clientX, y: e.clientY, entries: selectionMenu(e.clientX, e.clientY, text) });
+    if (text) {
+      setMenu({ x: e.clientX, y: e.clientY, entries: selectionMenu(e.clientX, e.clientY, text) });
+      return;
+    }
+    // No selection: if the right-click landed on a highlight, show its menu.
+    const h = highlightAtPoint(e.clientX, e.clientY);
+    if (h) onHighlightContext(e, h);
   };
 
   const onHighlightContext = (e: React.MouseEvent, h: Highlight) => {
@@ -618,7 +659,8 @@ export function ReaderView() {
     }
   };
 
-  const pageWidth = 760;
+  const pageWidth = Math.round(760 * zoom);
+  const zoomBy = (delta: number) => setZoom((z) => Math.min(2.5, Math.max(0.5, Math.round((z + delta) * 100) / 100)));
 
   return (
     <>
@@ -630,6 +672,11 @@ export function ReaderView() {
           {areaMode ? '◉ area select — drag over pseudocode' : ''}
         </span>
         <div className="grow" />
+        <div className="zoomctl" title="Zoom (also ⌘/Ctrl + scroll over the page)">
+          <button className="small" onClick={() => zoomBy(-0.1)} aria-label="Zoom out">−</button>
+          <button className="small" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+          <button className="small" onClick={() => zoomBy(0.1)} aria-label="Zoom in">＋</button>
+        </div>
         <button className="small" onClick={() => extractHighlights()}>
           Extract all highlights
         </button>
@@ -695,7 +742,17 @@ export function ReaderView() {
       </div>
 
       <div className="reader" style={{ flex: 1, minHeight: 0 }}>
-        <div className="pages" ref={pagesRef} onContextMenu={onReaderContext}>
+        <div
+          className="pages"
+          ref={pagesRef}
+          onContextMenu={onReaderContext}
+          onWheel={(e) => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              zoomBy(e.deltaY < 0 ? 0.1 : -0.1);
+            }
+          }}
+        >
           {doc ? (
             Array.from({ length: doc.numPages }, (_, i) => (
               <PdfPage
@@ -736,22 +793,38 @@ export function ReaderView() {
                   </span>
                 ))}
               </div>
-              {highlights.map((h) => (
-                <div
-                  key={h.id}
-                  className="hlitem"
-                  style={{ cursor: 'pointer' }}
-                  onClick={() =>
-                    h.rects[0] && pageEls.current.get(h.rects[0].page)?.scrollIntoView({ block: 'center' })
-                  }
-                >
-                  <span className="swatch" style={{ background: settings.highlightColors[h.colorKey] }} />
-                  <span className="small">
-                    {h.text ? <Latex text={h.text.slice(0, 220)} /> : '(area)'}
-                  </span>
-                  {h.note && <div className="small" style={{ color: 'var(--accent)' }}>📝 {h.note}</div>}
-                </div>
-              ))}
+              {/* Grouped by color, each group titled with its configurable meaning. */}
+              {(['u', 'i', 'o', 'p'] as HighlightKey[]).map((k) => {
+                const group = highlights.filter((h) => h.colorKey === k);
+                if (!group.length) return null;
+                return (
+                  <div key={k} className="hlgroup">
+                    <div
+                      className="hlgroup-head small"
+                      style={{ borderLeft: `3px solid ${settings.highlightColors[k]}` }}
+                    >
+                      {settings.highlightMeanings[k] || `Color ${k.toUpperCase()}`}{' '}
+                      <span className="muted">({group.length})</span>
+                    </div>
+                    {group.map((h) => (
+                      <div
+                        key={h.id}
+                        className="hlitem"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() =>
+                          h.rects[0] && pageEls.current.get(h.rects[0].page)?.scrollIntoView({ block: 'center' })
+                        }
+                      >
+                        <span className="swatch" style={{ background: settings.highlightColors[h.colorKey] }} />
+                        <span className="small">
+                          {h.text ? <Latex text={clampLatex(h.text, 220)} /> : '(area)'}
+                        </span>
+                        {h.note && <div className="small" style={{ color: 'var(--accent)' }}>📝 {h.note}</div>}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
               {!highlights.length && (
                 <div className="muted small">
                   Select text and press <kbd>u</kbd> <kbd>i</kbd> <kbd>o</kbd> <kbd>p</kbd> to

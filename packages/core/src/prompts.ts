@@ -16,8 +16,11 @@ export const AI_TOOLS = {
     name: 'summarizePaper',
     effort: 'standard',
     system:
-      'You summarize research papers for a library card. Reply as JSON: ' +
-      '{"summary": "<= 3 sentences", "keyTerms": ["4-8 short terms"]}. No prose outside JSON.',
+      'You summarize research papers for a library card. Read the text and recover the real ' +
+      'paper title and author list from it (the filename is unreliable). Reply as JSON: ' +
+      '{"title": "the paper\'s actual title", "authors": ["First Last", ...], ' +
+      '"summary": "<= 3 sentences", "keyTerms": ["4-8 short terms"]}. ' +
+      'If the title or authors cannot be determined, use an empty string / empty array. No prose outside JSON.',
   },
   shorten: {
     name: 'shorten',
@@ -59,13 +62,28 @@ export const AI_TOOLS = {
     name: 'quiz',
     effort: 'standard',
     system:
-      'Create quiz questions from the given material following the attached quiz spec exactly. Reply as JSON: {"questions": [{"question": "...", "answer": "...", "choices": ["..."] (optional), "difficulty": 1-5}]}.',
+      'Create quiz questions from the given material following the attached quiz spec exactly. ' +
+      'Each question has a "kind": "mcq" (multiple choice), "written" (full-text answer), or "flashcard" (recall + self-grade). ' +
+      'Honor any per-kind instructions in the spec; otherwise mix kinds sensibly. ' +
+      'For "mcq" include "choices" (3-5 plausible options) and "correctIndex" (0-based index of the correct choice), and set "answer" to the correct option text. ' +
+      'For "written" and "flashcard" omit choices. Always include a short "hint" that nudges without giving the answer away. ' +
+      'Reply as JSON: {"questions": [{"kind": "mcq|written|flashcard", "question": "...", "answer": "...", "choices": ["..."], "correctIndex": 0, "hint": "...", "difficulty": 1-5}]}.',
   },
   quizAdjust: {
     name: 'quizAdjust',
     effort: 'quick',
     system:
-      'Rewrite the given quiz questions per the instruction (harder | easier | longer | shorter). Keep JSON shape {"questions": [...]} identical.',
+      'Rewrite the given quiz questions per the instruction (harder | easier | longer | shorter). ' +
+      'Keep each question\'s "kind", "choices", "correctIndex" and "hint" fields consistent and intact. ' +
+      'Keep JSON shape {"questions": [...]} identical.',
+  },
+  gradeAnswer: {
+    name: 'gradeAnswer',
+    effort: 'quick',
+    system:
+      'You grade a student\'s free-text answer to a quiz question against the reference answer. ' +
+      'Be fair: reward correct meaning even if wording differs; penalize missing or wrong key points. ' +
+      'Reply as JSON: {"correct": true|false, "score": 0-100, "feedback": "1-2 sentences explaining the grade"}. No prose outside JSON.',
   },
   mindmap: {
     name: 'mindmap',

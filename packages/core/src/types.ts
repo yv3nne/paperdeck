@@ -159,12 +159,26 @@ export interface Flashcard {
   createdAt: string;
 }
 
+/**
+ * How a question is presented & graded during a session:
+ *  - 'flashcard': reveal the answer, self-grade (got it / missed it)
+ *  - 'mcq':       pick one of `choices`; auto-graded against `correctIndex`
+ *  - 'written':   type a full-text answer, AI-graded against `answer`
+ * Older saved questions without a `kind` are treated as 'flashcard'.
+ */
+export type QuizKind = 'flashcard' | 'mcq' | 'written';
+
 export interface QuizQuestion {
   id: ID;
   projectId: ID;
   question: string;
   answer: string;
   choices?: string[];
+  /** Index into `choices` of the correct option (mcq questions). */
+  correctIndex?: number;
+  /** Optional progressive hint shown on demand during a session. */
+  hint?: string;
+  kind?: QuizKind;
   difficulty: 1 | 2 | 3 | 4 | 5;
   sourceRef?: SourceRef;
   srs: SrsState;

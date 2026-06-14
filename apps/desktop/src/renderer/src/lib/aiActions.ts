@@ -10,6 +10,7 @@ import {
   Mindmap,
   Paper,
   ProjectData,
+  QuizKind,
   QuizQuestion,
   SourceRef,
   AppSettings,
@@ -122,20 +123,57 @@ export async function makeQuiz(
   const spec = await ipc.spec.read('quiz');
   const reply = await ipc.ai('quiz', `QUIZ SPEC:\n${spec}\n\nMATERIAL:\n${material.slice(0, 20000)}`);
   const { questions } = extractJson<{
-    questions: { question: string; answer: string; choices?: string[]; difficulty?: number }[];
+    questions: {
+      question: string;
+      answer: string;
+      choices?: string[];
+      correctIndex?: number;
+      hint?: string;
+      kind?: QuizKind;
+      difficulty?: number;
+    }[];
   }>(reply);
-  return questions.map((q) => ({
-    id: newId('qq'),
-    projectId: d.project.id,
-    question: q.question,
-    answer: q.answer,
-    choices: q.choices,
-    difficulty: (Math.min(5, Math.max(1, q.difficulty ?? 3)) as 1 | 2 | 3 | 4 | 5),
-    sourceRef: ref,
-    srs: freshSrs(),
-    stats: { asked: 0, correct: 0 },
-    createdAt: new Date().toISOString(),
-  }));
+  return questions.map((q) => {
+    const kind: QuizKind =
+      q.kind === 'mcq' || q.kind === 'written' || q.kind === 'flashcard'
+        ? q.kind
+        : q.choices && q.choices.length
+          ? 'mcq'
+          : 'flashcard';
+    return {
+      id: newId('qq'),
+      projectId: d.project.id,
+      question: q.question,
+      answer: q.answer,
+      choices: kind === 'mcq' ? q.choices : undefined,
+      correctIndex: kind === 'mcq' ? q.correctIndex ?? 0 : undefined,
+      hint: q.hint,
+      kind,
+      difficulty: (Math.min(5, Math.max(1, q.difficulty ?? 3)) as 1 | 2 | 3 | 4 | 5),
+      sourceRef: ref,
+      srs: freshSrs(),
+      stats: { asked: 0, correct: 0 },
+      createdAt: new Date().toISOString(),
+    };
+  });
+}
+
+/** AI-grade a free-text answer against the question's reference answer. */
+export async function gradeWrittenAnswer(
+  question: QuizQuestion,
+  userAnswer: string,
+): Promise<{ correct: boolean; score: number; feedback: string }> {
+  const reply = await ipc.ai(
+    'gradeAnswer',
+    `QUESTION: ${question.question}\n\nREFERENCE ANSWER: ${question.answer}\n\nSTUDENT ANSWER: ${userAnswer}`,
+  );
+  const parsed = extractJson<{ correct?: boolean; score?: number; feedback?: string }>(reply);
+  const score = Math.min(100, Math.max(0, parsed.score ?? (parsed.correct ? 100 : 0)));
+  return {
+    correct: parsed.correct ?? score >= 60,
+    score,
+    feedback: parsed.feedback ?? '',
+  };
 }
 
 export async function adjustQuiz(
@@ -153,7 +191,15 @@ export async function adjustQuiz(
   });
   const reply = await ipc.ai('quizAdjust', `INSTRUCTION: make these ${instruction}.\n\n${payload}`);
   const parsed = extractJson<{
-    questions: { id?: string; question: string; answer: string; choices?: string[]; difficulty?: number }[];
+    questions: {
+      id?: string;
+      question: string;
+      answer: string;
+      choices?: string[];
+      correctIndex?: number;
+      hint?: string;
+      difficulty?: number;
+    }[];
   }>(reply);
   return parsed.questions.map((nq, i) => {
     const orig = questions.find((q) => q.id === nq.id) ?? questions[i] ?? questions[0];
@@ -161,7 +207,10 @@ export async function adjustQuiz(
       ...orig,
       question: nq.question,
       answer: nq.answer,
-      choices: nq.choices,
+      // Keep mcq options/index unless the model supplied new ones.
+      choices: nq.choices ?? orig.choices,
+      correctIndex: nq.correctIndex ?? orig.correctIndex,
+      hint: nq.hint ?? orig.hint,
       difficulty: (Math.min(5, Math.max(1, nq.difficulty ?? orig.difficulty)) as 1 | 2 | 3 | 4 | 5),
     };
   });

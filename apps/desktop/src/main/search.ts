@@ -170,22 +170,61 @@ export interface ImageResult {
   title: string;
 }
 
-/** Openverse: free image search API, no key required for basic queries. */
+/**
+ * Image search. Primary provider is DuckDuckGo (general web images — the same
+ * index a person would get searching the term), which actually understands
+ * technical phrases like "optimal transport interpolant". Openverse (a
+ * Creative-Commons media library) is only a last-resort fallback since it
+ * returns loosely-matched stock photos for scientific queries.
+ */
 export async function imageSearch(query: string, max = 12): Promise<ImageResult[]> {
-  try {
-    const q = keywordize(query, 3);
-    const res = await fetch(
-      `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${max}`,
-      { headers: UA },
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as any;
-    return (data.results ?? []).map((r: any) => ({
-      thumb: r.thumbnail ?? r.url,
-      url: r.foreign_landing_url ?? r.url,
+  // Keep more of the phrase for images — distinctive multi-word terms matter.
+  const q = keywordize(query, 6);
+  const ddg = await duckduckgoImages(q, max).catch(() => [] as ImageResult[]);
+  if (ddg.length) return ddg;
+  return openverseImages(q, max).catch(() => [] as ImageResult[]);
+}
+
+/** DuckDuckGo image search (keyless): fetch the vqd token, then the i.js JSON. */
+async function duckduckgoImages(q: string, max: number): Promise<ImageResult[]> {
+  // 1. Grab the per-query `vqd` token from the search page.
+  const tokenRes = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`, {
+    headers: UA,
+  });
+  const tokenHtml = await tokenRes.text();
+  const vqd =
+    tokenHtml.match(/vqd=["']([\d-]+)["']/)?.[1] ??
+    tokenHtml.match(/vqd=([\d-]+)&/)?.[1];
+  if (!vqd) return [];
+
+  // 2. Call the image JSON endpoint with the token + a matching referer.
+  const res = await fetch(
+    `https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(q)}&vqd=${vqd}&f=,,,,,&p=1`,
+    { headers: { ...UA, referer: 'https://duckduckgo.com/', 'x-requested-with': 'XMLHttpRequest' } },
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as any;
+  return (data.results ?? [])
+    .slice(0, max)
+    .map((r: any) => ({
+      thumb: r.thumbnail ?? r.image,
+      url: r.url ?? r.image,
       title: r.title ?? '',
-    }));
-  } catch {
-    return [];
-  }
+    }))
+    .filter((r: ImageResult) => r.thumb);
+}
+
+/** Openverse: free CC image API, no key required. Fallback provider only. */
+async function openverseImages(q: string, max: number): Promise<ImageResult[]> {
+  const res = await fetch(
+    `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${max}`,
+    { headers: UA },
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as any;
+  return (data.results ?? []).map((r: any) => ({
+    thumb: r.thumbnail ?? r.url,
+    url: r.foreign_landing_url ?? r.url,
+    title: r.title ?? '',
+  }));
 }
