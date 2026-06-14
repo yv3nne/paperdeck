@@ -136,6 +136,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     void ipc.settings.set(s);
   }, []);
 
+  // Reflect the chosen theme on the document root so CSS variables switch.
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme ?? 'dark';
+  }, [settings.theme]);
+
   const scheduleSave = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {

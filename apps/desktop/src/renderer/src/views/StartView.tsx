@@ -3,6 +3,7 @@ import { Paper, extractJson } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc } from '../lib/ipc';
 import { Latex } from '../components/Latex';
+import { Icon, IconName } from '../components/Icon';
 import { extractFullText } from '../lib/pdf';
 import {
   autoHighlightPaper,
@@ -23,13 +24,13 @@ import {
 
 type ActionKey = 'summary' | 'highlight' | 'flashcards' | 'quiz' | 'glossary' | 'mindmap';
 
-const ACTIONS: { key: ActionKey; label: string }[] = [
-  { key: 'summary', label: '✨ Summary + key terms' },
-  { key: 'highlight', label: '🖍 Auto-highlight' },
-  { key: 'flashcards', label: '🃏 Flashcards' },
-  { key: 'quiz', label: '❓ Quiz' },
-  { key: 'glossary', label: '📚 Glossary' },
-  { key: 'mindmap', label: '🕸 Mindmap' },
+const ACTIONS: { key: ActionKey; label: string; icon: IconName }[] = [
+  { key: 'summary', label: 'Summary + key terms', icon: 'sparkles' },
+  { key: 'highlight', label: 'Auto-highlight', icon: 'highlighter' },
+  { key: 'flashcards', label: 'Flashcards', icon: 'cards' },
+  { key: 'quiz', label: 'Quiz', icon: 'quiz' },
+  { key: 'glossary', label: 'Glossary', icon: 'glossary' },
+  { key: 'mindmap', label: 'Mindmap', icon: 'mindmap' },
 ];
 
 export function StartView() {
@@ -168,7 +169,7 @@ export function StartView() {
   return (
     <>
       <div className="toolbar">
-        <strong>🚀 Start</strong>
+        <strong className="backlink"><Icon name="start" size={15} /> Start</strong>
         <span className="grow" />
         <span className="muted small">{data.papers.length} papers · {tracks.length} tracks</span>
       </div>
@@ -176,7 +177,7 @@ export function StartView() {
       <div className="viewbody startview">
         {/* Learning tracks */}
         <section className="card">
-          <h3>🎓 Learning tracks</h3>
+          <h3 className="backlink"><Icon name="sparkles" size={13} /> Learning tracks</h3>
           <div className="muted small" style={{ marginBottom: 8 }}>
             Propose a term you want to master. PaperDeck builds an explanation, an ordered
             learning track, and curated resources — stored here so you can tick off steps.
@@ -216,7 +217,7 @@ export function StartView() {
                       })
                     }
                   >
-                    🗑
+                    <Icon name="trash" size={13} />
                   </button>
                 </div>
                 <Latex text={tr.explanation} />
@@ -245,7 +246,7 @@ export function StartView() {
                             void ipc.shell.open(r.url);
                           }}
                         >
-                          {r.kind === 'video' ? '🎬' : r.kind === 'paper' ? '📄' : '🌐'} {r.title}
+                          <Icon name={r.kind === 'video' ? 'video' : r.kind === 'paper' ? 'file' : 'web'} size={12} /> {r.title}
                         </a>
                         {r.difficulty && <span className="muted"> · {r.difficulty}</span>}
                       </div>
@@ -260,7 +261,7 @@ export function StartView() {
 
         {/* Analysis pipeline */}
         <section className="card">
-          <h3>⚙️ Analysis pipeline</h3>
+          <h3 className="backlink"><Icon name="settings" size={13} /> Analysis pipeline</h3>
           <div className="muted small" style={{ marginBottom: 8 }}>
             Run multiple AI actions across many papers in one go. Everything is preselected —
             untick what you don't want.
@@ -275,7 +276,7 @@ export function StartView() {
                     checked={actions.has(a.key)}
                     onChange={() => setActions(toggle(actions, a.key))}
                   />
-                  {a.label}
+                  <Icon name={a.icon} size={14} /> {a.label}
                 </label>
               ))}
             </div>
@@ -320,7 +321,7 @@ export function StartView() {
           </div>
           <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
             <button className="primary" disabled={!!running} onClick={() => void runPipeline()}>
-              {running ? 'Running…' : '▶ Run analysis'}
+              {running ? 'Running…' : <><Icon name="play" size={13} /> Run analysis</>}
             </button>
             {running && <span className="muted small">{running}</span>}
           </div>
@@ -328,17 +329,17 @@ export function StartView() {
 
         {/* Audiobooks */}
         <section className="card">
-          <h3>🎧 Audiobooks</h3>
+          <h3 className="backlink"><Icon name="audio" size={13} /> Audiobooks</h3>
           <div className="muted small" style={{ marginBottom: 8 }}>
-            Generate audiobooks from the Reader (🎧 button). They play in the global player and
+            Generate audiobooks from the Reader (Audiobook button). They play in the global player and
             keep going as you move around the app.
           </div>
           {audiobooks.map((ab) => {
             const paper = data.papers.find((p) => p.id === ab.paperId);
             return (
               <div key={ab.id} className="checkrow" style={{ justifyContent: 'space-between' }}>
-                <span className="small">
-                  {ab.mode === 'dialogue' ? '🎙' : '📖'} {ab.title.slice(0, 60)}
+                <span className="small backlink">
+                  <Icon name={ab.mode === 'dialogue' ? 'audio' : 'speaker'} size={13} /> {ab.title.slice(0, 60)}
                   <span className="muted"> · {ab.segments.length} segments</span>
                 </span>
                 <span style={{ display: 'flex', gap: 6 }}>
@@ -356,7 +357,7 @@ export function StartView() {
                       })
                     }
                   >
-                    🗑
+                    <Icon name="trash" size={13} />
                   </button>
                 </span>
               </div>
@@ -375,7 +376,7 @@ function PlayButton({ id }: { id: string }) {
   if (!ab) return null;
   return (
     <button className="small primary" onClick={() => playAudiobook(ab)}>
-      ▶ play
+      <Icon name="play" size={12} /> play
     </button>
   );
 }

@@ -8,6 +8,8 @@ configurable models per effort level.
 
 > `npm run dist:mac` produces an unsigned arm64 `.dmg` + `.zip`.
 
+Licensed under the [MIT License](LICENSE).
+
 ## Layout
 
 ```

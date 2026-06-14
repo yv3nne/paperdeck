@@ -4,6 +4,7 @@ import { Block, WorkspaceDoc, bibFileFor, extractJson } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc, newId } from '../lib/ipc';
 import { Latex } from '../components/Latex';
+import { Icon } from '../components/Icon';
 import { ContextMenu, MenuEntry } from '../components/ContextMenu';
 import { ChatPanel } from '../components/ChatPanel';
 import { showImageTooltip, useVisualHover } from '../components/ImageTooltip';
@@ -175,6 +176,9 @@ export function WorkspaceView() {
   const [codeFiles, setCodeFiles] = useState<string[]>([]);
   const dragId = useRef<string | null>(null);
   const blockEls = useRef(new Map<string, HTMLDivElement>());
+  const wsmainRef = useRef<HTMLDivElement>(null);
+  const marqueeStart = useRef<{ x: number; y: number } | null>(null);
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   useVisualHover(settings.visualMode, settings.visualModeDwellMs);
 
@@ -258,6 +262,53 @@ export function WorkspaceView() {
       return n;
     });
 
+  /**
+   * Marquee selection: drag a rectangle over blocks to select them (replaces
+   * per-block checkboxes). Starts only on empty canvas or a block's gutter so
+   * selecting text inside a block still works for the AI right-click actions.
+   */
+  const onMarqueeDown = (e: React.MouseEvent) => {
+    const t = e.target as HTMLElement;
+    if (e.button !== 0) return;
+    if (!(t.classList.contains('wsmain') || t.classList.contains('block'))) return;
+    e.preventDefault();
+    const host = wsmainRef.current!;
+    const r = host.getBoundingClientRect();
+    const sx = e.clientX - r.left + host.scrollLeft;
+    const sy = e.clientY - r.top + host.scrollTop;
+    marqueeStart.current = { x: sx, y: sy };
+
+    const onMove = (ev: MouseEvent) => {
+      if (!marqueeStart.current) return;
+      const cx = ev.clientX - r.left + host.scrollLeft;
+      const cy = ev.clientY - r.top + host.scrollTop;
+      const rect = {
+        x: Math.min(sx, cx),
+        y: Math.min(sy, cy),
+        w: Math.abs(cx - sx),
+        h: Math.abs(cy - sy),
+      };
+      setMarquee(rect);
+      const next = new Set<string>();
+      for (const [id, el] of blockEls.current) {
+        const br = el.getBoundingClientRect();
+        const bx = br.left - r.left + host.scrollLeft;
+        const by = br.top - r.top + host.scrollTop;
+        if (bx < rect.x + rect.w && bx + br.width > rect.x && by < rect.y + rect.h && by + br.height > rect.y)
+          next.add(id);
+      }
+      setSelected(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      marqueeStart.current = null;
+      setMarquee(null);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   /** Merge the selected blocks (in document order) into one paragraph. */
   const mergeSelected = () => {
     if (selected.size < 2) return;
@@ -319,7 +370,8 @@ export function WorkspaceView() {
 
   const selectionEntries = (x: number, y: number, text: string, blockId?: string): MenuEntry[] => [
     {
-      label: '✂️ Shorten',
+      label: 'Shorten',
+      icon: 'scissors',
       onClick: () =>
         void runBusy('Shortening…', async () => {
           const short = await shorten(text);
@@ -332,7 +384,8 @@ export function WorkspaceView() {
         }),
     },
     {
-      label: '💡 Clarify',
+      label: 'Clarify',
+      icon: 'lightbulb',
       onClick: () =>
         void runBusy('Clarifying…', async () => {
           const clear = await clarify(data, text);
@@ -345,7 +398,8 @@ export function WorkspaceView() {
     },
     { sep: true },
     {
-      label: '🗒 Look for source from notes',
+      label: 'Look for source from notes',
+      icon: 'note',
       onClick: () =>
         void runBusy('Searching notes…', async () => {
           const matches = await lookForSourceInNotes(data, text);
@@ -356,7 +410,8 @@ export function WorkspaceView() {
         }),
     },
     {
-      label: '🛰 Look for source from arXiv',
+      label: 'Look for source from arXiv',
+      icon: 'web',
       onClick: () =>
         void runBusy('Searching arXiv…', async () => {
           const matches = await lookForSourceOnArxiv(text);
@@ -367,7 +422,8 @@ export function WorkspaceView() {
     },
     { sep: true },
     {
-      label: '🕸 Transfer into graph',
+      label: 'Transfer into graph',
+      icon: 'mindmap',
       onClick: () =>
         void runBusy('Building mindmap…', async () => {
           const mm = await transferToGraph(data, text, `${doc.title} — selection`, {
@@ -379,7 +435,8 @@ export function WorkspaceView() {
         }),
     },
     {
-      label: '🃏 Flashcards from selection',
+      label: 'Flashcards from selection',
+      icon: 'cards',
       onClick: () =>
         void runBusy('Generating flashcards…', async () => {
           const cards = await makeFlashcards(data, text, { workspaceDocId: doc.id, blockId });
@@ -388,7 +445,8 @@ export function WorkspaceView() {
         }),
     },
     {
-      label: '❓ Quiz from selection',
+      label: 'Quiz from selection',
+      icon: 'quiz',
       onClick: () =>
         void runBusy('Generating quiz…', async () => {
           const qs = await makeQuiz(data, text, { workspaceDocId: doc.id, blockId });
@@ -397,25 +455,27 @@ export function WorkspaceView() {
         }),
     },
     { sep: true },
-    { label: '⌨️ Convert pseudocode (selection)', onClick: () => setCodeModal(text) },
-    { label: '🖼 Visual lookup', onClick: () => showImageTooltip(text.slice(0, 60), x, y) },
+    { label: 'Convert pseudocode (selection)', icon: 'code', onClick: () => setCodeModal(text) },
+    { label: 'Visual lookup', icon: 'image', onClick: () => showImageTooltip(text.slice(0, 60), x, y) },
   ];
 
   const blockEntries = (b: Block): MenuEntry[] => [
     { heading: 'Block' },
     {
-      label: selected.has(b.id) ? '☑ Deselect block' : '☐ Select block',
+      label: selected.has(b.id) ? 'Deselect block' : 'Select block',
+      icon: selected.has(b.id) ? 'close' : 'check',
       onClick: () => toggleSelect(b.id),
     },
     ...(selected.size >= 2
       ? [
-          { label: `🔗 Merge ${selected.size} selected`, onClick: () => mergeSelected() },
-          { label: `🗑 Delete ${selected.size} selected`, onClick: () => deleteSelected() },
+          { label: `Merge ${selected.size} selected`, icon: 'merge' as const, onClick: () => mergeSelected() },
+          { label: `Delete ${selected.size} selected`, icon: 'trash' as const, danger: true, onClick: () => deleteSelected() },
         ]
       : []),
     { sep: true },
     {
-      label: '↑ Make heading / change level',
+      label: 'Make heading / change level',
+      icon: 'synthesis',
       onClick: () =>
         updateDoc((w) => {
           const blk = w.blocks.find((x) => x.id === b.id);
@@ -427,7 +487,8 @@ export function WorkspaceView() {
         }),
     },
     {
-      label: '¶ Make paragraph',
+      label: 'Make paragraph',
+      icon: 'list',
       onClick: () =>
         updateDoc((w) => {
           const blk = w.blocks.find((x) => x.id === b.id);
@@ -435,7 +496,8 @@ export function WorkspaceView() {
         }),
     },
     {
-      label: '∑ Make LaTeX block',
+      label: 'Make LaTeX block',
+      icon: 'tex',
       onClick: () =>
         updateDoc((w) => {
           const blk = w.blocks.find((x) => x.id === b.id);
@@ -444,7 +506,9 @@ export function WorkspaceView() {
     },
     { sep: true },
     {
-      label: '🗑 Delete block',
+      label: 'Delete block',
+      icon: 'trash',
+      danger: true,
       onClick: () => updateDoc((w) => (w.blocks = w.blocks.filter((x) => x.id !== b.id))),
     },
   ];
@@ -511,19 +575,19 @@ export function WorkspaceView() {
             });
           }}
         >
-          ＋ doc
+          <Icon name="plus" size={13} /> doc
         </button>
-        <button className="small" onClick={() => addBlock('heading', 1)}>＋ heading</button>
-        <button className="small" onClick={() => addBlock('paragraph')}>＋ paragraph</button>
-        <button className="small" onClick={() => addBlock('latex')}>＋ LaTeX</button>
+        <button className="small" onClick={() => addBlock('heading', 1)}><Icon name="plus" size={13} /> heading</button>
+        <button className="small" onClick={() => addBlock('paragraph')}><Icon name="plus" size={13} /> paragraph</button>
+        <button className="small" onClick={() => addBlock('latex')}><Icon name="plus" size={13} /> LaTeX</button>
         <div className="grow" />
-        <button className="small" onClick={() => void generateTakeaways()}>✨ takeaways</button>
+        <button className="small" onClick={() => void generateTakeaways()}><Icon name="sparkles" size={14} /> takeaways</button>
         <button className={coherence ? 'small primary' : 'small'} onClick={() => setCoherence(!coherence)}>
           Coherence panel
         </button>
-        <button className="small" onClick={() => void exportTex()}>Export .tex</button>
-        <button className="small" onClick={() => void exportPdf()}>Export .pdf</button>
-        <button className="small" onClick={() => void exportBib()}>Export BibTeX ({data.citations.length})</button>
+        <button className="small" onClick={() => void exportTex()}><Icon name="tex" size={14} /> .tex</button>
+        <button className="small" onClick={() => void exportPdf()}><Icon name="pdf" size={14} /> .pdf</button>
+        <button className="small" onClick={() => void exportBib()}><Icon name="bib" size={14} /> BibTeX ({data.citations.length})</button>
       </div>
 
       <div className="workspace" style={{ flex: 1, minHeight: 0 }}>
@@ -531,17 +595,23 @@ export function WorkspaceView() {
           <div className="selbar">
             <span className="small">{selected.size} block{selected.size > 1 ? 's' : ''} selected</span>
             <button className="small primary" disabled={selected.size < 2} onClick={mergeSelected}>
-              🔗 Merge
+              <Icon name="merge" size={13} /> Merge
             </button>
-            <button className="small" onClick={deleteSelected}>
-              🗑 Delete
+            <button className="small danger" onClick={deleteSelected}>
+              <Icon name="trash" size={13} /> Delete
             </button>
             <button className="small" onClick={() => setSelected(new Set())}>
               Clear
             </button>
           </div>
         )}
-        <div className="wsmain">
+        <div className="wsmain" ref={wsmainRef} onMouseDown={onMarqueeDown}>
+          {marquee && (
+            <div
+              className="marquee"
+              style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }}
+            />
+          )}
           {doc.blocks.map((b) => {
             const lvl = levels.get(b.id) ?? 1;
             const isEditing = editing === b.id;
@@ -581,13 +651,6 @@ export function WorkspaceView() {
                   });
                 }}
               >
-                <input
-                  type="checkbox"
-                  className="blocksel"
-                  checked={selected.has(b.id)}
-                  onChange={() => toggleSelect(b.id)}
-                  title="Select block (for merge / delete)"
-                />
                 <span
                   className="grip"
                   draggable
@@ -628,7 +691,8 @@ export function WorkspaceView() {
                     className="backlink"
                     onClick={() => openPaper(b.sourceRef!.paperId!, b.sourceRef!.page)}
                   >
-                    ↩ {data.papers.find((p) => p.id === b.sourceRef!.paperId)?.title.slice(0, 50) ?? 'source'}
+                    <Icon name="arrowLeft" size={12} />
+                    {data.papers.find((p) => p.id === b.sourceRef!.paperId)?.title.slice(0, 50) ?? 'source'}
                     {b.sourceRef.page ? ` · p.${b.sourceRef.page}` : ''}
                   </span>
                 )}
@@ -680,14 +744,14 @@ export function WorkspaceView() {
                     <span className="sec" style={{ color: LEVEL_COLORS[lvl - 1] }}>
                       {b.type === 'heading' ? `${'§'.repeat(lvl)} ${b.text.slice(0, 40)}` : `· level ${lvl}`}
                     </span>
-                    {b.takeaway ?? <em className="muted">— run ✨ takeaways —</em>}
+                    {b.takeaway ?? <em className="muted">— run takeaways —</em>}
                   </div>
                 );
               })}
             {!doc.blocks.some((b) => b.takeaway) && (
               <div className="muted small">
                 One-sentence takeaways per sub/subsub/subsubsection appear here, color-coded by
-                nesting level. Click ✨ takeaways to generate.
+                nesting level. Click takeaways to generate.
               </div>
             )}
           </div>

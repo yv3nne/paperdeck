@@ -3,6 +3,7 @@ import { extractJson, parseArxivId } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc, newId } from '../lib/ipc';
 import { Latex } from './Latex';
+import { Icon, IconName } from './Icon';
 
 /**
  * "Explain" popup: type a topic (or arrive via right-click on a selection)
@@ -158,16 +159,16 @@ export function ExplainPanel({ topic, onClose }: { topic: string; onClose: () =>
     toast('Saved to learning tracks (Start tab)');
   };
 
-  const groups: { label: string; kinds: Resource['kind'][] }[] = [
-    { label: '🎬 Videos', kinds: ['video'] },
-    { label: '📄 Papers', kinds: ['paper'] },
-    { label: '🌐 Web', kinds: ['web', 'wikipedia'] },
+  const groups: { label: string; icon: IconName; kinds: Resource['kind'][] }[] = [
+    { label: 'Videos', icon: 'video', kinds: ['video'] },
+    { label: 'Papers', icon: 'file', kinds: ['paper'] },
+    { label: 'Web', icon: 'web', kinds: ['web', 'wikipedia'] },
   ];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: 'min(960px, 94vw)' }}>
-        <h2>🎓 Explain & learn</h2>
+        <h2 className="backlink"><Icon name="sparkles" size={16} /> Explain &amp; learn</h2>
         <form
           style={{ display: 'flex', gap: 8, marginBottom: 12 }}
           onSubmit={(e) => {
@@ -185,14 +186,14 @@ export function ExplainPanel({ topic, onClose }: { topic: string; onClose: () =>
             Explain
           </button>
         </form>
-        {phase && <div className="muted">⏳ {phase}</div>}
+        {phase && <div className="muted">{phase}…</div>}
 
         {result && (
           <>
             <div className="card">
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
                 <button className="small" onClick={saveTrack}>
-                  ★ Save as learning track
+                  <Icon name="sparkles" size={13} /> Save as learning track
                 </button>
               </div>
               <Latex text={result.explanation} />
@@ -216,7 +217,7 @@ export function ExplainPanel({ topic, onClose }: { topic: string; onClose: () =>
               if (!items.length) return null;
               return (
                 <div className="card" key={g.label}>
-                  <h3>{g.label}</h3>
+                  <h3 className="backlink"><Icon name={g.icon} size={13} /> {g.label}</h3>
                   {items.map((r, i) => (
                     <div className="row" key={i} style={{ display: 'flex', gap: 8, padding: '6px 0', alignItems: 'flex-start' }}>
                       <div className="grow" style={{ flex: 1 }}>

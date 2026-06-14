@@ -57,12 +57,68 @@ function KeyCapture({ value, onChange }: { value: string; onChange: (v: string) 
 }
 
 export function SettingsView() {
-  const { settings, setSettings, toast } = useStore();
+  const { settings, setSettings, toast, data, mutate } = useStore();
   const [voices, setVoices] = useState<{ name: string; locale: string }[]>([]);
+  const [resetPaperId, setResetPaperId] = useState('');
 
   useEffect(() => {
     void ipc.tts.voices().then(setVoices);
   }, []);
+
+  /** Wipe all generated/derived data but keep the papers and their PDF files. */
+  const resetProject = () => {
+    if (!data) return;
+    if (!window.confirm(
+      `Reset “${data.project.name}”?\n\nThis deletes ALL highlights, synthesis docs, mindmaps, ` +
+        `glossary, flashcards, quizzes, chats, fact-checks, learning tracks and audiobooks ` +
+        `in this project. Papers and their PDF files are kept. This cannot be undone.`,
+    )) return;
+    mutate((d) => {
+      d.highlights = [];
+      d.workspaceDocs = [];
+      d.mindmaps = [];
+      d.glossary = [];
+      d.flashcards = [];
+      d.quizQuestions = [];
+      d.chats = [];
+      d.factChecks = [];
+      d.learningTracks = [];
+      d.audiobooks = [];
+      // Reset per-paper derived metadata but keep title/authors/file.
+      for (const p of d.papers) {
+        p.summary = undefined;
+        p.keyTerms = [];
+      }
+    });
+    toast('Project reset — papers and files kept');
+  };
+
+  /** Remove a single paper's derived data (highlights, cards, quiz, …); keep the file. */
+  const resetPaper = () => {
+    if (!data || !resetPaperId) return;
+    const paper = data.papers.find((p) => p.id === resetPaperId);
+    if (!paper) return;
+    if (!window.confirm(
+      `Reset data for “${paper.title.slice(0, 60)}”?\n\nDeletes its highlights, fact-checks, ` +
+        `audiobooks, summary and key terms, and removes it as a source from glossary/cards/quiz. ` +
+        `The PDF file is kept. This cannot be undone.`,
+    )) return;
+    mutate((d) => {
+      d.highlights = d.highlights.filter((h) => h.paperId !== resetPaperId);
+      d.factChecks = d.factChecks.filter((f) => f.paperId !== resetPaperId);
+      d.audiobooks = d.audiobooks.filter((a) => a.paperId !== resetPaperId);
+      d.flashcards = d.flashcards.filter((c) => c.sourceRef?.paperId !== resetPaperId);
+      d.quizQuestions = d.quizQuestions.filter((q) => q.sourceRef?.paperId !== resetPaperId);
+      for (const g of d.glossary) g.sources = g.sources.filter((s) => s.paperId !== resetPaperId);
+      d.glossary = d.glossary.filter((g) => g.sources.length);
+      const p = d.papers.find((x) => x.id === resetPaperId);
+      if (p) {
+        p.summary = undefined;
+        p.keyTerms = [];
+      }
+    });
+    toast(`Reset “${paper.title.slice(0, 40)}” — file kept`);
+  };
 
   const setSlot = (level: EffortLevel, patch: Partial<ModelSlot> | null) => {
     const prev = settings.models[level];
@@ -75,7 +131,31 @@ export function SettingsView() {
 
   return (
     <div className="viewbody" style={{ maxWidth: 860 }}>
-      <h2>Models</h2>
+      <h2>Appearance</h2>
+      <div className="card">
+        <div className="formgrid">
+          <label>Theme</label>
+          <select value={settings.theme} onChange={(e) => setSettings({ ...settings, theme: e.target.value as typeof settings.theme })}>
+            <option value="dark">Dark</option>
+            <option value="light">Light (easy on the eyes)</option>
+          </select>
+          <label>Reader page mode</label>
+          <select
+            value={settings.readerPaperMode}
+            onChange={(e) => setSettings({ ...settings, readerPaperMode: e.target.value as typeof settings.readerPaperMode })}
+          >
+            <option value="normal">Normal (white paper)</option>
+            <option value="dark">Dark (inverted)</option>
+            <option value="sepia">Sepia (beige paper)</option>
+          </select>
+        </div>
+        <p className="muted small">
+          Theme also toggles from the sidebar. Reader page mode recolors the PDF for long reading
+          sessions — also switchable from the reader toolbar.
+        </p>
+      </div>
+
+      <h2 style={{ marginTop: 28 }}>Models</h2>
       <p className="muted small">
         Each task type is routed to an effort level depending on its difficulty / reasoning
         requirement. Configure any subset — levels fall back to whatever is configured.
@@ -214,7 +294,7 @@ export function SettingsView() {
           />
         </div>
         <p className="muted small">
-          The 🎓 Explain popup (reader toolbar, or right-click a selection) builds its
+          The Explain popup (reader toolbar, or right-click a selection) builds its
           explanation from AI plus gathered resources — Wikipedia, web search, YouTube and
           arXiv. Recommended papers can be downloaded straight into the library.
         </p>
@@ -253,7 +333,7 @@ export function SettingsView() {
         <p className="muted small">
           Audiobooks use the built-in macOS <kbd>say</kbd> voices (System Settings →
           Accessibility → Spoken Content → System Voice to add more). Generate from the Reader
-          (🎧 Audiobook): a listenable narration or a two-host NotebookLM-style podcast. Math and
+          (Audiobook): a listenable narration or a two-host NotebookLM-style podcast. Math and
           LaTeX are converted to spoken English. Playback (with speed control + transcript) keeps
           going as you move between tabs.
         </p>
@@ -316,6 +396,37 @@ export function SettingsView() {
         <button className="small" onClick={() => toast('Sync runs on save once a server is configured')}>
           Test connection
         </button>
+      </div>
+
+      <h2 style={{ marginTop: 28 }}>Danger zone</h2>
+      <div className="card danger">
+        <div className="formgrid">
+          <label>Reset a paper</label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <select style={{ flex: 1 }} value={resetPaperId} onChange={(e) => setResetPaperId(e.target.value)}>
+              <option value="">— choose a paper —</option>
+              {(data?.papers ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title.slice(0, 70)}
+                </option>
+              ))}
+            </select>
+            <button className="danger" disabled={!resetPaperId} onClick={resetPaper}>
+              Reset paper
+            </button>
+          </div>
+          <label>Reset project</label>
+          <div>
+            <button className="danger" onClick={resetProject}>
+              Reset “{data?.project.name ?? 'project'}”
+            </button>
+          </div>
+        </div>
+        <p className="muted small">
+          Resets delete generated data — highlights, synthesis docs, mindmaps, glossary, flashcards,
+          quizzes, chats, fact-checks, learning tracks, audiobooks, summaries and key terms.
+          Papers stay in the library and the PDF files on disk are never touched.
+        </p>
       </div>
     </div>
   );

@@ -300,7 +300,15 @@ export interface Keybindings {
   [action: string]: string;
 }
 
+export type ThemeName = 'dark' | 'light';
+/** PDF reading comfort mode applied to the rasterized page. */
+export type ReaderPaperMode = 'normal' | 'dark' | 'sepia';
+
 export interface AppSettings {
+  /** UI theme. Light mode is easier on the eyes in bright rooms. */
+  theme: ThemeName;
+  /** Reader page recoloring for long reading sessions. */
+  readerPaperMode: ReaderPaperMode;
   models: Record<EffortLevel, ModelSlot | null>;
   keybindings: Keybindings;
   highlightColors: Record<HighlightKey, string>;
@@ -344,6 +352,8 @@ export const DEFAULT_HIGHLIGHT_MEANINGS: Record<HighlightKey, string> = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
+  readerPaperMode: 'normal',
   models: { quick: null, standard: null, deep: null },
   keybindings: DEFAULT_KEYBINDINGS,
   highlightColors: DEFAULT_HIGHLIGHT_COLORS,

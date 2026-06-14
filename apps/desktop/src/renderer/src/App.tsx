@@ -12,27 +12,29 @@ import { SettingsView } from './views/SettingsView';
 import { ImageTooltipHost } from './components/ImageTooltip';
 import { AudioPlayerHost } from './components/AudioPlayer';
 import { PromptModalHost } from './components/PromptModal';
+import { Icon, IconName } from './components/Icon';
+import { Logo } from './components/Logo';
 
-const NAV: { view: ViewName; label: string }[] = [
-  { view: 'start', label: '🚀 Start' },
-  { view: 'library', label: '📚 Library' },
-  { view: 'reader', label: '📖 Reader' },
-  { view: 'workspace', label: '✍️ Synthesis' },
-  { view: 'mindmaps', label: '🕸 Mindmaps' },
-  { view: 'glossary', label: '📒 Glossary' },
-  { view: 'flashcards', label: '🃏 Flashcards' },
-  { view: 'quiz', label: '❓ Quiz' },
-  { view: 'settings', label: '⚙️ Settings' },
+const NAV: { view: ViewName; label: string; icon: IconName }[] = [
+  { view: 'start', label: 'Start', icon: 'start' },
+  { view: 'library', label: 'Library', icon: 'library' },
+  { view: 'reader', label: 'Reader', icon: 'reader' },
+  { view: 'workspace', label: 'Synthesis', icon: 'synthesis' },
+  { view: 'mindmaps', label: 'Mindmaps', icon: 'mindmap' },
+  { view: 'glossary', label: 'Glossary', icon: 'glossary' },
+  { view: 'flashcards', label: 'Flashcards', icon: 'flashcards' },
+  { view: 'quiz', label: 'Quiz', icon: 'quiz' },
+  { view: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 export function App() {
-  const { view, setView, projects, data, openProject, createProject, prompt, toasts, busy } =
+  const { view, setView, projects, data, openProject, createProject, prompt, toasts, busy, settings, setSettings } =
     useStore();
 
   return (
     <div className="app">
       <div className="sidebar">
-        <div className="brand">PaperDeck</div>
+        <div className="brand"><Logo size={22} /> PaperDeck</div>
         <select
           value={data?.project.id ?? ''}
           onChange={(e) => {
@@ -56,13 +58,30 @@ export function App() {
             className={`navitem ${view === n.view ? 'active' : ''}`}
             onClick={() => setView(n.view)}
           >
+            <Icon name={n.icon} size={16} />
             {n.label}
           </button>
         ))}
         <div className="spacer" />
-        <span className="muted small" style={{ padding: '0 10px 6px' }}>
+        <span className="muted small" style={{ padding: '0 10px 8px' }}>
           {data ? `${data.papers.length} papers · ${data.citations.length} citations` : ''}
         </span>
+        <div className="themetoggle">
+          <button
+            className={settings.theme === 'light' ? 'on' : ''}
+            title="Light mode"
+            onClick={() => setSettings({ ...settings, theme: 'light' })}
+          >
+            <Icon name="sun" size={15} /> Light
+          </button>
+          <button
+            className={settings.theme === 'dark' ? 'on' : ''}
+            title="Dark mode"
+            onClick={() => setSettings({ ...settings, theme: 'dark' })}
+          >
+            <Icon name="moon" size={15} /> Dark
+          </button>
+        </div>
       </div>
       <div className="main">
         {view === 'start' && <StartView />}
@@ -78,7 +97,7 @@ export function App() {
       <ImageTooltipHost />
       <AudioPlayerHost />
       <PromptModalHost />
-      {busy && <div className="busy">⏳ {busy}</div>}
+      {busy && <div className="busy"><span className="spinner" /> {busy}</div>}
       <div className="toasts">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>

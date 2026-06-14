@@ -3,6 +3,7 @@ import { Flashcard, isDue, review } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc } from '../lib/ipc';
 import { Latex } from '../components/Latex';
+import { Icon } from '../components/Icon';
 
 /**
  * Flashcards: SM-2 review queue + export per the editable spec file
@@ -57,9 +58,9 @@ export function FlashcardsView() {
         <button className="primary" onClick={() => setReviewing(!reviewing)}>
           {reviewing ? 'Stop review' : `Review due (${due.length})`}
         </button>
-        <button onClick={() => void exportCards('anki')}>Export Anki TSV</button>
-        <button onClick={() => void exportCards('remnote')}>Export RemNote</button>
-        <button onClick={() => void openSpec()}>⚙ Edit generation spec</button>
+        <button onClick={() => void exportCards('anki')}><Icon name="export" size={14} /> Anki TSV</button>
+        <button onClick={() => void exportCards('remnote')}><Icon name="export" size={14} /> RemNote</button>
+        <button onClick={() => void openSpec()}><Icon name="settings" size={14} /> Generation spec</button>
         <div className="grow" />
         <span className="muted small">{data.flashcards.length} cards · SM-2 scheduled</span>
       </div>
@@ -84,7 +85,7 @@ export function FlashcardsView() {
             </div>
           ) : (
             <div className="muted" style={{ padding: 40, textAlign: 'center' }}>
-              🎉 No cards due. Come back later — SM-2 schedules the next reviews.
+              No cards due. Come back later — SM-2 schedules the next reviews.
             </div>
           )
         ) : (
@@ -102,7 +103,7 @@ export function FlashcardsView() {
                       style={{ color: 'var(--accent)', cursor: 'pointer', fontSize: 11.5 }}
                       onClick={() => openPaper(c.sourceRef!.paperId!, c.sourceRef!.page)}
                     >
-                      ↩ source
+                      <Icon name="arrowLeft" size={11} /> source
                     </span>
                   )}
                 </div>
@@ -110,10 +111,11 @@ export function FlashcardsView() {
                   due {new Date(c.srs.due).toLocaleDateString()} · ease {c.srs.ease.toFixed(1)}
                 </span>
                 <button
-                  className="small"
+                  className="small iconbtn"
+                  title="Delete card"
                   onClick={() => mutate((d) => (d.flashcards = d.flashcards.filter((x) => x.id !== c.id)))}
                 >
-                  ✕
+                  <Icon name="trash" size={14} />
                 </button>
               </div>
             ))}

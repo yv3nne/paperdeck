@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/AppStore';
 import { ipc, paperUrl } from '../lib/ipc';
 import { Latex } from './Latex';
+import { Icon } from './Icon';
 
 /**
  * Global audiobook player. Mounted once at the app root so playback keeps
@@ -71,19 +72,19 @@ export function AudioPlayerHost() {
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
         />
-        <span className="audiotitle">
-          🎧 {audiobook.mode === 'dialogue' ? 'Podcast' : 'Audiobook'} ·{' '}
+        <span className="audiotitle backlink">
+          <Icon name="audio" size={14} /> {audiobook.mode === 'dialogue' ? 'Podcast' : 'Audiobook'} ·{' '}
           {audiobook.title.slice(0, 48)}
           {seg.speaker && <span className="speaker"> · Host {seg.speaker}</span>}
         </span>
-        <button className="small" onClick={() => setAudiobookIndex(Math.max(0, audiobookIndex - 1))} disabled={audiobookIndex === 0}>
-          ⏮
+        <button className="small iconbtn" title="Previous" onClick={() => setAudiobookIndex(Math.max(0, audiobookIndex - 1))} disabled={audiobookIndex === 0}>
+          <Icon name="prev" size={14} />
         </button>
-        <button className="small" onClick={togglePlay}>
-          {playing ? '⏸' : '▶️'}
+        <button className="small iconbtn" title={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+          <Icon name={playing ? 'pause' : 'play'} size={14} />
         </button>
-        <button className="small" onClick={() => !atEnd && setAudiobookIndex(audiobookIndex + 1)} disabled={atEnd}>
-          ⏭
+        <button className="small iconbtn" title="Next" onClick={() => !atEnd && setAudiobookIndex(audiobookIndex + 1)} disabled={atEnd}>
+          <Icon name="next" size={14} />
         </button>
         <span className="small muted">
           {audiobookIndex + 1}/{audiobook.segments.length}
@@ -101,10 +102,10 @@ export function AudioPlayerHost() {
           ))}
         </select>
         <button className="small" onClick={() => setTranscript(true)}>
-          📄 Transcript
+          <Icon name="file" size={13} /> Transcript
         </button>
-        <button className="small" onClick={stopAudiobook}>
-          ✕
+        <button className="small iconbtn" title="Close player" onClick={stopAudiobook}>
+          <Icon name="close" size={14} />
         </button>
       </div>
 
@@ -114,7 +115,7 @@ export function AudioPlayerHost() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <h2 style={{ flex: 1 }}>Transcript — {audiobook.title}</h2>
               <button className="small" onClick={() => void exportTxt()}>
-                ⬇ Export .txt
+                <Icon name="export" size={13} /> Export .txt
               </button>
             </div>
             {audiobook.segments.map((s, i) => (

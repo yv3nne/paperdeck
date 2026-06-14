@@ -1,10 +1,15 @@
 import React, { useEffect, useRef } from 'react';
+import { Icon, IconName } from './Icon';
 
 export interface MenuEntry {
   label?: string;
+  icon?: IconName;
   onClick?: () => void;
   sep?: boolean;
   heading?: string;
+  /** Optional swatch color shown before the label (e.g. highlight colors). */
+  swatch?: string;
+  danger?: boolean;
 }
 
 export function ContextMenu({
@@ -51,12 +56,20 @@ export function ContextMenu({
         ) : (
           <button
             key={i}
+            className={e.danger ? 'danger' : ''}
             onClick={() => {
               onClose();
               e.onClick?.();
             }}
           >
-            {e.label}
+            {e.swatch ? (
+              <span className="ctxswatch" style={{ background: e.swatch }} />
+            ) : e.icon ? (
+              <Icon name={e.icon} />
+            ) : (
+              <span className="ctxico-blank" />
+            )}
+            <span>{e.label}</span>
           </button>
         ),
       )}

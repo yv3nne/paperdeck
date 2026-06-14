@@ -14,6 +14,7 @@ import '@xyflow/react/dist/style.css';
 import { Mindmap } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { newId } from '../lib/ipc';
+import { Icon } from '../components/Icon';
 
 /**
  * Mindmaps space: every "transfer into graph" lands here, stored per
@@ -173,7 +174,7 @@ export function MindmapsView() {
               className="small"
               onClick={() => mutate((d) => (d.mindmaps = d.mindmaps.filter((x) => x.id !== map.id)))}
             >
-              🗑 delete map
+              <Icon name="trash" size={13} /> delete map
             </button>
           </>
         )}
@@ -211,14 +212,14 @@ export function MindmapsView() {
                   onClick={() => setMode('move')}
                   title="Drag the canvas and nodes"
                 >
-                  ✋ Move
+                  Move
                 </button>
                 <button
                   className={mode === 'select' ? 'small primary' : 'small'}
                   onClick={() => setMode('select')}
                   title="Rubber-band select multiple nodes (Backspace deletes)"
                 >
-                  ⬚ Select
+                  Select
                 </button>
               </div>
             </Panel>

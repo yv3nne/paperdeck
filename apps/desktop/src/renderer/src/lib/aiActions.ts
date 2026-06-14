@@ -5,6 +5,7 @@ import {
   GlossaryEntry,
   Highlight,
   HighlightKey,
+  HighlightRect,
   LearningTrack,
   LearningTrackResource,
   Mindmap,
@@ -284,14 +285,33 @@ export async function autoHighlightPaper(
   );
   const { highlights } = extractJson<{ highlights: { quote: string; color: string }[] }>(reply);
   const out: Highlight[] = [];
+  const seenText = new Set<string>();
+  const placed: HighlightRect[] = [];
   let missed = 0;
+
+  // Two rects overlap if their boxes intersect on the same page (normalized).
+  const overlaps = (a: HighlightRect, b: HighlightRect) =>
+    a.page === b.page &&
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y;
+
   for (const h of highlights) {
     const colorKey = (['u', 'i', 'o', 'p'].includes(h.color) ? h.color : 'u') as HighlightKey;
+    // Skip the model returning the same quote twice.
+    const norm = h.quote.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!norm || seenText.has(norm)) continue;
     const rects = await findQuoteRects(paper.filePath, h.quote);
     if (!rects.length) {
       missed++;
       continue;
     }
+    // Skip if these rects land on top of an already-placed highlight
+    // (same passage matched twice, or near-duplicate quotes).
+    if (rects.some((r) => placed.some((p) => overlaps(r, p)))) continue;
+    seenText.add(norm);
+    placed.push(...rects);
     out.push({
       id: newId('hl'),
       paperId: paper.id,

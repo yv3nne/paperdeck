@@ -3,6 +3,7 @@ import { Flashcard, QuizQuestion, isDue, retrievalRank, review } from '@paperdec
 import { useStore } from '../state/AppStore';
 import { ipc } from '../lib/ipc';
 import { Latex } from '../components/Latex';
+import { Icon } from '../components/Icon';
 import { extractFullText } from '../lib/pdf';
 import { adjustQuiz, gradeWrittenAnswer, makeQuiz } from '../lib/aiActions';
 
@@ -177,7 +178,7 @@ export function QuizView() {
     <>
       <div className="toolbar">
         <button className="primary" onClick={startSession}>
-          ▶ Start session
+          <Icon name="play" size={14} /> Start session
         </button>
         <label className="small" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <input type="checkbox" checked={includeCards} onChange={(e) => setIncludeCards(e.target.checked)} />
@@ -194,7 +195,7 @@ export function QuizView() {
             })()
           }
         >
-          ⚙ Quiz spec
+          <Icon name="settings" size={14} /> Quiz spec
         </button>
         <div className="grow" />
         <span className="muted small">adjust last batch:</span>
@@ -252,8 +253,8 @@ export function QuizView() {
                   />
                   {grade && (
                     <div className="card" style={{ marginTop: 10 }}>
-                      <strong style={{ color: grade.correct ? 'var(--ok, #5ad17f)' : 'var(--accent)' }}>
-                        {grade.correct ? '✓ Correct' : '✗ Not quite'} · {grade.score}/100
+                      <strong style={{ color: grade.correct ? 'var(--ok)' : 'var(--danger)' }}>
+                        {grade.correct ? 'Correct' : 'Not quite'} · {grade.score}/100
                       </strong>
                       <div className="small" style={{ marginTop: 4 }}>{grade.feedback}</div>
                       <div className="small muted" style={{ marginTop: 8 }}>
@@ -272,14 +273,14 @@ export function QuizView() {
               )}
 
               {hint && hintShown && (
-                <div className="small muted" style={{ marginTop: 12 }}>💡 {hint}</div>
+                <div className="small muted backlink" style={{ marginTop: 12 }}><Icon name="lightbulb" size={13} /> {hint}</div>
               )}
             </div>
 
             {/* Hint control (hide once the answer is shown/decided) */}
             {hint && !hintShown && picked === null && !revealed && !grade && (
               <button className="small" style={{ marginBottom: 8 }} onClick={() => setHintShown(true)}>
-                💡 Show hint
+                <Icon name="lightbulb" size={13} /> Show hint
               </button>
             )}
 
@@ -306,8 +307,8 @@ export function QuizView() {
               </div>
             ) : revealed ? (
               <div className="gradebtns">
-                <button onClick={() => recordQuiz(false)}>✗ Missed it</button>
-                <button className="primary" onClick={() => recordQuiz(true)}>✓ Got it</button>
+                <button className="danger" onClick={() => recordQuiz(false)}><Icon name="close" size={13} /> Missed it</button>
+                <button className="primary" onClick={() => recordQuiz(true)}><Icon name="check" size={13} /> Got it</button>
               </div>
             ) : (
               <div className="gradebtns">
@@ -318,7 +319,7 @@ export function QuizView() {
         ) : playing && currentCard ? (
           <div className="flashcard-review">
             <div className="muted small" style={{ marginBottom: 8 }}>
-              {queue.length} left · 🃏 flashcard
+              {queue.length} left · flashcard
             </div>
             <div className="flashcard-face" onClick={() => setRevealed(!revealed)}>
               <Latex text={revealed ? currentCard.back : currentCard.front} />
@@ -335,7 +336,7 @@ export function QuizView() {
           </div>
         ) : playing ? (
           <div className="muted" style={{ padding: 40, textAlign: 'center' }}>
-            Session done ✓ — ranking updates with every answer.
+            Session complete — ranking updates with every answer.
             <div style={{ marginTop: 10 }}>
               <button onClick={() => setPlaying(false)}>Back to list</button>
             </div>
@@ -355,7 +356,7 @@ export function QuizView() {
                       style={{ color: 'var(--accent)', cursor: 'pointer', fontSize: 11.5 }}
                       onClick={() => openPaper(q.sourceRef!.paperId!, q.sourceRef!.page)}
                     >
-                      ↩ source
+                      <Icon name="arrowLeft" size={11} /> source
                     </span>
                   )}
                 </div>
@@ -364,12 +365,13 @@ export function QuizView() {
                   {q.stats.correct}/{q.stats.asked} · due {new Date(q.srs.due).toLocaleDateString()}
                 </span>
                 <button
-                  className="small"
+                  className="small iconbtn"
+                  title="Delete question"
                   onClick={() =>
                     mutate((d) => (d.quizQuestions = d.quizQuestions.filter((x) => x.id !== q.id)))
                   }
                 >
-                  ✕
+                  <Icon name="trash" size={14} />
                 </button>
               </div>
             ))}

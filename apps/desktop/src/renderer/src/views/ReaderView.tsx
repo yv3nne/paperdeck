@@ -17,6 +17,7 @@ import { ChatPanel } from '../components/ChatPanel';
 import { FactCheckPanel } from '../components/FactCheckPanel';
 import { ExplainPanel } from '../components/ExplainPanel';
 import { Latex, clampLatex } from '../components/Latex';
+import { Icon } from '../components/Icon';
 import { showImageTooltip, useVisualHover } from '../components/ImageTooltip';
 import {
   clarify,
@@ -272,7 +273,7 @@ function PdfPage({
             <div
               key={h.id + i}
               className="hlrect"
-              title={h.note ? `📝 ${h.note}` : h.text.slice(0, 120)}
+              title={h.note ? `Note: ${h.note}` : h.text.slice(0, 120)}
               style={{
                 left: `${r.x * 100}%`,
                 top: `${r.y * 100}%`,
@@ -306,7 +307,7 @@ function PdfPage({
 type SideTab = 'highlights' | 'latex' | 'factcheck';
 
 export function ReaderView() {
-  const { data, mutate, settings, readerPaperId, readerTargetPage, toast, setBusy, setView, playAudiobook, searchInGlossary } =
+  const { data, mutate, settings, setSettings, readerPaperId, readerTargetPage, toast, setBusy, setView, playAudiobook, searchInGlossary } =
     useStore();
   const paper: Paper | undefined = data?.papers.find((p) => p.id === readerPaperId);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -457,41 +458,49 @@ export function ReaderView() {
 
   const selectionMenu = (x: number, y: number, text: string): MenuEntry[] => [
     {
-      label: '🎓 Explain — learning track, videos, papers',
+      label: 'Explain — learning track, videos, papers',
+      icon: 'sparkles',
       onClick: () => setExplain(text),
     },
     {
-      label: '🔍 Search in glossary',
+      label: 'Search in glossary',
+      icon: 'search',
       onClick: () => searchInGlossary(text),
     },
     { sep: true },
     { heading: 'Highlight' },
     {
-      label: `🟡 Highlight (${settings.keybindings.highlightU})`,
+      label: `${settings.highlightMeanings.u} (${settings.keybindings.highlightU})`,
+      swatch: settings.highlightColors.u,
       onClick: () => highlightSelection('u'),
     },
     {
-      label: `🔵 Highlight (${settings.keybindings.highlightI})`,
+      label: `${settings.highlightMeanings.i} (${settings.keybindings.highlightI})`,
+      swatch: settings.highlightColors.i,
       onClick: () => highlightSelection('i'),
     },
     {
-      label: `🟠 Highlight (${settings.keybindings.highlightO})`,
+      label: `${settings.highlightMeanings.o} (${settings.keybindings.highlightO})`,
+      swatch: settings.highlightColors.o,
       onClick: () => highlightSelection('o'),
     },
     {
-      label: `🟣 Highlight (${settings.keybindings.highlightP})`,
+      label: `${settings.highlightMeanings.p} (${settings.keybindings.highlightP})`,
+      swatch: settings.highlightColors.p,
       onClick: () => highlightSelection('p'),
     },
     { sep: true },
     {
-      label: '✂️ Shorten',
+      label: 'Shorten',
+      icon: 'scissors',
       onClick: () =>
         void runBusy('Shortening…', async () =>
           setResultModal({ title: 'Shortened', text: await shorten(text) }),
         ),
     },
     {
-      label: '💡 Clarify',
+      label: 'Clarify',
+      icon: 'lightbulb',
       onClick: () =>
         void runBusy('Clarifying…', async () =>
           setResultModal({ title: 'Clarified', text: await clarify(data, text) }),
@@ -499,14 +508,16 @@ export function ReaderView() {
     },
     { sep: true },
     {
-      label: '🗒 Look for source from notes',
+      label: 'Look for source from notes',
+      icon: 'note',
       onClick: () =>
         void runBusy('Searching your notes…', async () =>
           setSourcesModal({ title: 'Sources in your notes', matches: await lookForSourceInNotes(data, text) }),
         ),
     },
     {
-      label: '🛰 Look for source from arXiv',
+      label: 'Look for source from arXiv',
+      icon: 'web',
       onClick: () =>
         void runBusy('Searching arXiv…', async () =>
           setSourcesModal({ title: 'Sources on arXiv', matches: await lookForSourceOnArxiv(text) }),
@@ -514,7 +525,8 @@ export function ReaderView() {
     },
     { sep: true },
     {
-      label: '🕸 Transfer into graph',
+      label: 'Transfer into graph',
+      icon: 'mindmap',
       onClick: () =>
         void runBusy('Building mindmap…', async () => {
           const mm = await transferToGraph(data, text, `${paper.title.slice(0, 32)} — selection`, {
@@ -526,7 +538,8 @@ export function ReaderView() {
         }),
     },
     {
-      label: '🃏 Flashcards from selection',
+      label: 'Flashcards from selection',
+      icon: 'cards',
       onClick: () =>
         void runBusy('Generating flashcards…', async () => {
           const cards = await makeFlashcards(data, text, { paperId: paper.id });
@@ -535,7 +548,8 @@ export function ReaderView() {
         }),
     },
     {
-      label: '❓ Quiz from selection',
+      label: 'Quiz from selection',
+      icon: 'quiz',
       onClick: () =>
         void runBusy('Generating quiz…', async () => {
           const qs = await makeQuiz(data, text, { paperId: paper.id });
@@ -545,11 +559,13 @@ export function ReaderView() {
     },
     { sep: true },
     {
-      label: '⌨️ Convert pseudocode (selection)',
+      label: 'Convert pseudocode (selection)',
+      icon: 'code',
       onClick: () => setCodeModal({ text }),
     },
     {
-      label: paper.keyTerms.length ? '🖼 Visual lookup (+ paper key terms)' : '🖼 Visual lookup',
+      label: paper.keyTerms.length ? 'Visual lookup (+ paper key terms)' : 'Visual lookup',
+      icon: 'image',
       onClick: () => {
         // If the paper was summarised, bias image search with its key terms.
         const terms = paper.keyTerms.slice(0, 3).join(' ');
@@ -598,7 +614,8 @@ export function ReaderView() {
       y: e.clientY,
       entries: [
         {
-          label: '📝 Add / edit note',
+          label: 'Add / edit note',
+          icon: 'note',
           onClick: () => {
             const note = window.prompt('Note for this highlight:', h.note ?? '');
             if (note !== null)
@@ -609,7 +626,8 @@ export function ReaderView() {
           },
         },
         {
-          label: '🎨 Cycle color',
+          label: 'Cycle color',
+          icon: 'highlighter',
           onClick: () =>
             mutate((d) => {
               const target = d.highlights.find((x) => x.id === h.id);
@@ -620,7 +638,9 @@ export function ReaderView() {
             }),
         },
         {
-          label: '🗑 Delete highlight',
+          label: 'Delete highlight',
+          icon: 'trash',
+          danger: true,
           onClick: () => mutate((d) => (d.highlights = d.highlights.filter((x) => x.id !== h.id))),
         },
       ],
@@ -673,38 +693,40 @@ export function ReaderView() {
         </span>
         <div className="grow" />
         <div className="zoomctl" title="Zoom (also ⌘/Ctrl + scroll over the page)">
-          <button className="small" onClick={() => zoomBy(-0.1)} aria-label="Zoom out">−</button>
+          <button className="small iconbtn" onClick={() => zoomBy(-0.1)} aria-label="Zoom out"><Icon name="minus" size={14} /></button>
           <button className="small" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-          <button className="small" onClick={() => zoomBy(0.1)} aria-label="Zoom in">＋</button>
+          <button className="small iconbtn" onClick={() => zoomBy(0.1)} aria-label="Zoom in"><Icon name="plus" size={14} /></button>
         </div>
+        <select
+          className="small"
+          title="Reading mode"
+          value={settings.readerPaperMode}
+          onChange={(e) =>
+            setSettings({ ...settings, readerPaperMode: e.target.value as typeof settings.readerPaperMode })
+          }
+        >
+          <option value="normal">Paper: normal</option>
+          <option value="dark">Paper: dark</option>
+          <option value="sepia">Paper: sepia</option>
+        </select>
         <button className="small" onClick={() => extractHighlights()}>
-          Extract all highlights
+          <Icon name="export" size={14} /> Extract all
         </button>
         {(['u', 'i', 'o', 'p'] as HighlightKey[]).map((k) => (
           <button
             key={k}
-            className="small"
-            style={{ borderColor: settings.highlightColors[k] }}
+            className="small iconbtn"
+            title={`Extract ${settings.highlightMeanings[k]}`}
             onClick={() => extractHighlights(k)}
           >
-            <span
-              style={{
-                display: 'inline-block',
-                width: 9,
-                height: 9,
-                borderRadius: 2,
-                background: settings.highlightColors[k],
-                marginRight: 5,
-              }}
-            />
-            extract
+            <span className="swatch" style={{ background: settings.highlightColors[k], margin: 0 }} />
           </button>
         ))}
         <button className="small" onClick={transferNotes}>
           Transfer notes
         </button>
         <button className="small" onClick={() => setExplain('')}>
-          🎓 Explain
+          <Icon name="sparkles" size={14} /> Explain
         </button>
         <button
           className="small"
@@ -713,37 +735,39 @@ export function ReaderView() {
               x: e.clientX,
               y: e.clientY + 14,
               entries: [
-                { heading: '🎧 Generate audiobook' },
+                { heading: 'Generate audiobook' },
                 {
-                  label: '📖 Listenable narration',
+                  label: 'Listenable narration',
+                  icon: 'speaker',
                   onClick: () => void makeAudiobook('narration'),
                 },
                 {
-                  label: '🎙 Two-host podcast (NotebookLM-style)',
+                  label: 'Two-host podcast (NotebookLM-style)',
+                  icon: 'audio',
                   onClick: () => void makeAudiobook('dialogue'),
                 },
               ],
             })
           }
         >
-          🎧 Audiobook
+          <Icon name="audio" size={14} /> Audiobook
         </button>
         <button
-          className="small"
+          className={`small ${sideTab === 'factcheck' ? 'primary' : ''}`}
           onClick={() => setSideTab(sideTab === 'factcheck' ? 'highlights' : 'factcheck')}
         >
-          Fact check
+          <Icon name="factcheck" size={14} /> Fact check
         </button>
         {latexSource && (
-          <button className="small" onClick={() => setSideTab(sideTab === 'latex' ? 'highlights' : 'latex')}>
-            TeX source
+          <button className={`small ${sideTab === 'latex' ? 'primary' : ''}`} onClick={() => setSideTab(sideTab === 'latex' ? 'highlights' : 'latex')}>
+            <Icon name="tex" size={14} /> TeX source
           </button>
         )}
       </div>
 
       <div className="reader" style={{ flex: 1, minHeight: 0 }}>
         <div
-          className="pages"
+          className={`pages read-${settings.readerPaperMode}`}
           ref={pagesRef}
           onContextMenu={onReaderContext}
           onWheel={(e) => {
@@ -819,7 +843,11 @@ export function ReaderView() {
                         <span className="small">
                           {h.text ? <Latex text={clampLatex(h.text, 220)} /> : '(area)'}
                         </span>
-                        {h.note && <div className="small" style={{ color: 'var(--accent)' }}>📝 {h.note}</div>}
+                        {h.note && (
+                          <div className="small backlink" style={{ color: 'var(--accent)' }}>
+                            <Icon name="note" size={12} /> {h.note}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

@@ -3,6 +3,7 @@ import { ChatThread } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc, newId } from '../lib/ipc';
 import { Latex } from './Latex';
+import { Icon } from './Icon';
 
 /**
  * The flexible chat field that hangs below any file (paper, workspace doc,
@@ -76,7 +77,8 @@ export function ChatPanel({
         style={{ alignSelf: 'flex-start', margin: '6px 14px 0', border: 'none' }}
         onClick={() => setOpen(!open)}
       >
-        💬 Chat {thread?.messages.length ? `(${thread.messages.length})` : ''} {open ? '▾' : '▸'}
+        Chat {thread?.messages.length ? `(${thread.messages.length})` : ''}{' '}
+        <Icon name="chevronDown" size={13} style={{ transform: open ? 'none' : 'rotate(-90deg)' }} />
       </button>
       {open && (
         <>

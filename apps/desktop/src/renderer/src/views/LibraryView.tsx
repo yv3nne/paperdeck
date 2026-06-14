@@ -4,6 +4,7 @@ import { useStore } from '../state/AppStore';
 import { ipc } from '../lib/ipc';
 import { renderCover, extractFullText, importEmbeddedAnnotations } from '../lib/pdf';
 import { ContextMenu, MenuEntry } from '../components/ContextMenu';
+import { Icon } from '../components/Icon';
 import {
   autoHighlightPaper,
   makeFlashcards,
@@ -190,10 +191,11 @@ export function LibraryView() {
   };
 
   const cardMenu = (paper: Paper): MenuEntry[] => [
-    { label: '📖 Open in reader', onClick: () => openPaper(paper.id) },
-    { label: '✨ Analyze — title, authors, summary, key terms', onClick: () => void summarize(paper) },
+    { label: 'Open in reader', icon: 'reader', onClick: () => openPaper(paper.id) },
+    { label: 'Analyze — title, authors, summary, key terms', icon: 'sparkles', onClick: () => void summarize(paper) },
     {
-      label: '🖍 Auto-highlight (AI, color-coded)',
+      label: 'Auto-highlight (AI, color-coded)',
+      icon: 'highlighter',
       onClick: () =>
         void (async () => {
           setBusy('Auto-highlighting…');
@@ -218,7 +220,8 @@ export function LibraryView() {
         })(),
     },
     {
-      label: '🕸 Generate graph from paper',
+      label: 'Generate graph from paper',
+      icon: 'mindmap',
       onClick: () =>
         void (async () => {
           setBusy('Building mindmap from paper…');
@@ -238,7 +241,8 @@ export function LibraryView() {
         })(),
     },
     {
-      label: '🃏 Flashcards from paper',
+      label: 'Flashcards from paper',
+      icon: 'cards',
       onClick: () =>
         void (async () => {
           setBusy('Generating flashcards…');
@@ -255,7 +259,8 @@ export function LibraryView() {
         })(),
     },
     {
-      label: '❓ Quiz from paper',
+      label: 'Quiz from paper',
+      icon: 'quiz',
       onClick: () =>
         void (async () => {
           setBusy('Generating quiz…');
@@ -272,7 +277,8 @@ export function LibraryView() {
         })(),
     },
     {
-      label: '📚 Glossary from paper',
+      label: 'Glossary from paper',
+      icon: 'glossary',
       onClick: () =>
         void (async () => {
           setBusy('Extracting glossary…');
@@ -301,11 +307,14 @@ export function LibraryView() {
     },
     { sep: true },
     {
-      label: '🗂 Reveal PDF in Finder',
+      label: 'Reveal PDF in Finder',
+      icon: 'folder',
       onClick: () => void ipc.shell.reveal(paper.filePath),
     },
     {
-      label: '🗑 Remove from library',
+      label: 'Remove from library',
+      icon: 'trash',
+      danger: true,
       onClick: () =>
         mutate((d) => {
           d.papers = d.papers.filter((p) => p.id !== paper.id);
@@ -317,9 +326,9 @@ export function LibraryView() {
   return (
     <>
       <div className="toolbar">
-        <button onClick={() => void importFolder('folder')}>＋ Add folder of papers</button>
-        <button onClick={() => void importPdfs()}>＋ Add PDFs</button>
-        <button onClick={() => void importFolder('zotero')}>＋ Import Zotero storage</button>
+        <button onClick={() => void importFolder('folder')}><Icon name="folder" size={14} /> Add folder</button>
+        <button onClick={() => void importPdfs()}><Icon name="plus" size={14} /> Add PDFs</button>
+        <button onClick={() => void importFolder('zotero')}><Icon name="import" size={14} /> Zotero</button>
         <input
           style={{ width: 280 }}
           placeholder="arXiv link or id (e.g. 2401.12345)…"

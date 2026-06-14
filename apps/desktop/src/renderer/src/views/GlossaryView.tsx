@@ -3,6 +3,7 @@ import { freshSrs, GlossaryEntry } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
 import { ipc, newId } from '../lib/ipc';
 import { Latex } from '../components/Latex';
+import { Icon } from '../components/Icon';
 import { extractFullText } from '../lib/pdf';
 import { makeGlossary } from '../lib/aiActions';
 
@@ -116,8 +117,8 @@ export function GlossaryView() {
             setMarked(null);
           }}
         />
-        <button onClick={() => void generateFromPapers()}>✨ Generate from papers</button>
-        <button onClick={() => void updateFromWeb()}>🌐 Update from web</button>
+        <button onClick={() => void generateFromPapers()}><Icon name="sparkles" size={14} /> Generate from papers</button>
+        <button onClick={() => void updateFromWeb()}><Icon name="web" size={14} /> Update from web</button>
         {filter && (
           <button
             onClick={() => {
@@ -126,7 +127,7 @@ export function GlossaryView() {
               toast(`${entries.length} flashcards created from results`);
             }}
           >
-            🃏 Cards from results ({entries.length})
+            <Icon name="cards" size={14} /> Cards from results ({entries.length})
           </button>
         )}
         <div className="grow" />
@@ -155,7 +156,7 @@ export function GlossaryView() {
                         style={{ color: 'var(--accent)', cursor: 'pointer', marginRight: 10, fontSize: 11.5 }}
                         onClick={() => openPaper(s.paperId!, s.page)}
                       >
-                        ↩ {data.papers.find((p) => p.id === s.paperId)?.title.slice(0, 40) ?? 'paper'}
+                        <Icon name="arrowLeft" size={11} /> {data.papers.find((p) => p.id === s.paperId)?.title.slice(0, 40) ?? 'paper'}
                       </span>
                     ) : s.url ? (
                       <span
@@ -164,20 +165,21 @@ export function GlossaryView() {
                         style={{ color: 'var(--accent)', cursor: 'pointer', marginRight: 10, fontSize: 11.5 }}
                         onClick={() => void ipc.shell.open(s.url!)}
                       >
-                        ↗ {s.locator ?? s.url}
+                        <Icon name="reveal" size={11} /> {s.locator ?? s.url}
                       </span>
                     ) : null,
                   )}
                 </div>
               </div>
-              <button className="small" title="Make a flashcard" onClick={() => makeFlashcardFrom(g)}>
-                🃏
+              <button className="small iconbtn" title="Make a flashcard" onClick={() => makeFlashcardFrom(g)}>
+                <Icon name="cards" size={14} />
               </button>
               <button
-                className="small"
+                className="small iconbtn"
+                title="Delete term"
                 onClick={() => mutate((d) => (d.glossary = d.glossary.filter((x) => x.id !== g.id)))}
               >
-                ✕
+                <Icon name="trash" size={14} />
               </button>
             </div>
           ))}
