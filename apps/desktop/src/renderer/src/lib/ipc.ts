@@ -66,6 +66,11 @@ export const ipc = {
     open: (url: string): Promise<void> => inv('shell:open', url),
     reveal: (p: string): Promise<void> => inv('shell:reveal', p),
   },
+  tts: {
+    voices: (): Promise<{ name: string; locale: string }[]> => inv('tts:voices'),
+    speak: (key: string, text: string, voice: string): Promise<string> =>
+      inv('tts:speak', key, text, voice),
+  },
 };
 
 export function paperUrl(filePath: string): string {

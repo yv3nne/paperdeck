@@ -2,6 +2,8 @@ import { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } from 'elect
 import path from 'path';
 import { promises as fs, watch } from 'fs';
 import { pathToFileURL } from 'url';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import {
   AI_TOOLS,
   AiToolName,
@@ -43,8 +45,15 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+const execFileAsync = promisify(execFile);
+
 let win: BrowserWindow | null = null;
 let settings: AppSettings;
+
+/** Where generated audiobook audio files live. */
+function audiobookDir(): string {
+  return path.join(app.getPath('userData'), 'audiobooks');
+}
 
 function createWindow(): void {
   win = new BrowserWindow({
@@ -195,6 +204,39 @@ function registerIpc(): void {
     const sep = existing && !existing.endsWith('\n') ? '\n\n' : existing ? '\n' : '';
     await fs.writeFile(file, existing + sep + code + '\n', 'utf8');
     return file;
+  });
+
+  /* ---------- text-to-speech (macOS `say`) ---------- */
+  ipcMain.handle('tts:voices', async () => {
+    if (process.platform !== 'darwin') return [] as { name: string; locale: string }[];
+    try {
+      const { stdout } = await execFileAsync('say', ['-v', '?']);
+      return stdout
+        .split('\n')
+        .map((line) => {
+          // Format: "Samantha           en_US    # comment"
+          const m = line.match(/^(.+?)\s{2,}([a-z]{2}_[A-Z]{2})/);
+          return m ? { name: m[1].trim(), locale: m[2] } : null;
+        })
+        .filter((v): v is { name: string; locale: string } => !!v);
+    } catch {
+      return [] as { name: string; locale: string }[];
+    }
+  });
+  // Synthesize one audio segment to an m4a file and return its absolute path.
+  ipcMain.handle('tts:speak', async (_e, key: string, text: string, voice: string) => {
+    if (process.platform !== 'darwin') throw new Error('Audiobook TTS requires macOS');
+    await fs.mkdir(audiobookDir(), { recursive: true });
+    const out = path.join(audiobookDir(), `${key}.m4a`);
+    const args = ['-o', out, '--file-format=m4af', '--data-format=aac'];
+    if (voice) args.push('-v', voice);
+    // Feed text via stdin-free temp file to avoid argv length limits.
+    const txt = path.join(audiobookDir(), `${key}.txt`);
+    await fs.writeFile(txt, text, 'utf8');
+    args.push('-f', txt);
+    await execFileAsync('say', args, { maxBuffer: 64 * 1024 * 1024 });
+    await fs.rm(txt, { force: true });
+    return out;
   });
 
   /* ---------- misc ---------- */

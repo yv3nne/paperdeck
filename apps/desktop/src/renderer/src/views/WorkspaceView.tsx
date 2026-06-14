@@ -27,10 +27,11 @@ import { ensureWorkspaceDoc, PseudocodeModal } from './ReaderView';
 const LEVEL_COLORS = ['var(--lvl1)', 'var(--lvl2)', 'var(--lvl3)', 'var(--lvl4)'];
 
 export function WorkspaceView() {
-  const { data, mutate, toast, setBusy, openPaper, settings, setView } = useStore();
+  const { data, mutate, toast, setBusy, openPaper, settings, setView, prompt } = useStore();
   const [docId, setDocId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [coherence, setCoherence] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const [codeModal, setCodeModal] = useState<string | null>(null);
   const [codeView, setCodeView] = useState<{ name: string; content: string } | null>(null);
@@ -109,6 +110,39 @@ export function WorkspaceView() {
       const idx = w.blocks.findIndex((b) => b.id === targetId);
       w.blocks.splice(before ? idx : idx + 1, 0, moving);
     });
+  };
+
+  /* ---------------- multi-select + merge ---------------- */
+
+  const toggleSelect = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+
+  /** Merge the selected blocks (in document order) into one paragraph. */
+  const mergeSelected = () => {
+    if (selected.size < 2) return;
+    updateDoc((w) => {
+      const chosen = w.blocks.filter((b) => selected.has(b.id));
+      if (chosen.length < 2) return;
+      const merged = chosen.map((b) => b.text.trim()).filter(Boolean).join('\n\n');
+      const firstIdx = w.blocks.findIndex((b) => selected.has(b.id));
+      const keep = w.blocks[firstIdx];
+      keep.text = merged;
+      keep.type = 'paragraph';
+      keep.takeaway = undefined;
+      // Remove the other selected blocks.
+      w.blocks = w.blocks.filter((b) => b.id === keep.id || !selected.has(b.id));
+    });
+    setSelected(new Set());
+  };
+
+  const deleteSelected = () => {
+    if (!selected.size) return;
+    updateDoc((w) => (w.blocks = w.blocks.filter((b) => !selected.has(b.id))));
+    setSelected(new Set());
   };
 
   /* ---------------- coherence ---------------- */
@@ -233,6 +267,17 @@ export function WorkspaceView() {
   const blockEntries = (b: Block): MenuEntry[] => [
     { heading: 'Block' },
     {
+      label: selected.has(b.id) ? '☑ Deselect block' : '☐ Select block',
+      onClick: () => toggleSelect(b.id),
+    },
+    ...(selected.size >= 2
+      ? [
+          { label: `🔗 Merge ${selected.size} selected`, onClick: () => mergeSelected() },
+          { label: `🗑 Delete ${selected.size} selected`, onClick: () => deleteSelected() },
+        ]
+      : []),
+    { sep: true },
+    {
       label: '↑ Make heading / change level',
       onClick: () =>
         updateDoc((w) => {
@@ -296,17 +341,18 @@ export function WorkspaceView() {
         <button
           className="small"
           onClick={() => {
-            const name = window.prompt('New document title:', 'Chapter draft');
-            if (name)
-              mutate((d) => {
-                d.workspaceDocs.push({
-                  id: newId('ws'),
-                  projectId: d.project.id,
-                  title: name,
-                  blocks: [],
-                  updatedAt: new Date().toISOString(),
+            void prompt('New document title:', 'Chapter draft').then((name) => {
+              if (name)
+                mutate((d) => {
+                  d.workspaceDocs.push({
+                    id: newId('ws'),
+                    projectId: d.project.id,
+                    title: name,
+                    blocks: [],
+                    updatedAt: new Date().toISOString(),
+                  });
                 });
-              });
+            });
           }}
         >
           ＋ doc
@@ -323,6 +369,20 @@ export function WorkspaceView() {
       </div>
 
       <div className="workspace" style={{ flex: 1, minHeight: 0 }}>
+        {selected.size > 0 && (
+          <div className="selbar">
+            <span className="small">{selected.size} block{selected.size > 1 ? 's' : ''} selected</span>
+            <button className="small primary" disabled={selected.size < 2} onClick={mergeSelected}>
+              🔗 Merge
+            </button>
+            <button className="small" onClick={deleteSelected}>
+              🗑 Delete
+            </button>
+            <button className="small" onClick={() => setSelected(new Set())}>
+              Clear
+            </button>
+          </div>
+        )}
         <div className="wsmain">
           {doc.blocks.map((b) => {
             const lvl = levels.get(b.id) ?? 1;
@@ -334,7 +394,7 @@ export function WorkspaceView() {
                   if (el) blockEls.current.set(b.id, el);
                   else blockEls.current.delete(b.id);
                 }}
-                className={`block ${b.type === 'heading' ? `h${b.level ?? 1}` : ''} ${b.type === 'extract' ? 'extract' : ''} ${b.type === 'code' ? 'code' : ''}`}
+                className={`block ${b.type === 'heading' ? `h${b.level ?? 1}` : ''} ${b.type === 'extract' ? 'extract' : ''} ${b.type === 'code' ? 'code' : ''} ${selected.has(b.id) ? 'selected' : ''}`}
                 onDoubleClick={() => setEditing(b.id)}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -363,6 +423,13 @@ export function WorkspaceView() {
                   });
                 }}
               >
+                <input
+                  type="checkbox"
+                  className="blocksel"
+                  checked={selected.has(b.id)}
+                  onChange={() => toggleSelect(b.id)}
+                  title="Select block (for merge / delete)"
+                />
                 <span
                   className="grip"
                   draggable

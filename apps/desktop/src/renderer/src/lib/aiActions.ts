@@ -1,15 +1,21 @@
 import {
+  Audiobook,
+  AudiobookSegment,
   Flashcard,
   GlossaryEntry,
   Highlight,
   HighlightKey,
+  LearningTrack,
+  LearningTrackResource,
   Mindmap,
   Paper,
   ProjectData,
   QuizQuestion,
   SourceRef,
+  AppSettings,
   extractJson,
   freshSrs,
+  parseArxivId,
 } from '@paperdeck/core';
 import { ipc, newId } from './ipc';
 import { extractFullText, findQuoteRects } from './pdf';
@@ -247,6 +253,167 @@ export async function autoHighlightPaper(
     });
   }
   return { highlights: out, missed };
+}
+
+/* ------------------------------------------------------------------ */
+/* Explain pipeline (shared by the Explain popup and Start tab tracks)  */
+/* ------------------------------------------------------------------ */
+
+export interface ExplainResource extends LearningTrackResource {
+  snippet?: string;
+}
+
+export interface ExplainResult {
+  explanation: string;
+  learningTrack: string[];
+  resources: ExplainResource[];
+}
+
+/**
+ * Gather resources for a topic, build an explanation + ordered learning track
+ * + rated resources. Used by the Explain popup and the Start tab's stored
+ * learning tracks.
+ */
+export async function runExplain(query: string, includeWikipedia: boolean): Promise<ExplainResult> {
+  const [web, videos, wiki] = await Promise.all([
+    ipc.search.web(query),
+    ipc.search.youtube(query),
+    includeWikipedia ? ipc.search.wiki(query) : Promise.resolve(null),
+  ]);
+  const pool: ExplainResource[] = [
+    ...videos.map((v) => ({ kind: 'video' as const, title: v.title, url: v.url })),
+    ...web.map((w) => ({
+      kind: w.provider === 'arxiv' ? ('paper' as const) : ('web' as const),
+      title: w.title,
+      url: w.url,
+      snippet: w.snippet,
+    })),
+  ];
+  const listing = pool
+    .map((r, i) => `${i + 1}. [${r.kind}] ${r.title} — ${r.snippet ?? ''} (${r.url})`)
+    .join('\n');
+  const reply = await ipc.ai(
+    'explain',
+    `TOPIC: ${query}\n\n${wiki ? `WIKIPEDIA EXTRACT:\n${wiki}\n\n` : ''}RESOURCES:\n${listing}`,
+  );
+  const parsed = extractJson<{
+    explanation: string;
+    learningTrack: string[];
+    resources: { index: number; why?: string; difficulty?: string }[];
+  }>(reply);
+  const picked: ExplainResource[] = [];
+  for (const r of parsed.resources ?? []) {
+    const res = pool[r.index - 1];
+    if (res) picked.push({ ...res, why: r.why, difficulty: r.difficulty });
+  }
+  return {
+    explanation: parsed.explanation,
+    learningTrack: parsed.learningTrack ?? [],
+    resources: picked.length ? picked : pool.slice(0, 8),
+  };
+}
+
+/** Build and persist-ready a LearningTrack from a self-proposed term. */
+export async function makeLearningTrack(
+  d: ProjectData,
+  term: string,
+  includeWikipedia: boolean,
+): Promise<LearningTrack> {
+  const r = await runExplain(term, includeWikipedia);
+  const now = new Date().toISOString();
+  return {
+    id: newId('lt'),
+    projectId: d.project.id,
+    term,
+    explanation: r.explanation,
+    steps: r.learningTrack.map((text) => ({ text, done: false })),
+    resources: r.resources.map(({ kind, title, url, why, difficulty }) => ({
+      kind,
+      title,
+      url,
+      why,
+      difficulty,
+    })),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export { parseArxivId };
+
+/* ------------------------------------------------------------------ */
+/* Audiobook generation (macOS `say` TTS)                              */
+/* ------------------------------------------------------------------ */
+
+/** Split long narration into <~6k-char chunks so each `say` call stays sane. */
+function chunkText(text: string, max = 5500): string[] {
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  const chunks: string[] = [];
+  let cur = '';
+  for (const s of sentences) {
+    if ((cur + ' ' + s).length > max && cur) {
+      chunks.push(cur.trim());
+      cur = s;
+    } else cur += ' ' + s;
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return chunks.length ? chunks : [text];
+}
+
+/**
+ * Generate an audiobook for a paper.
+ *  - mode 'narration': a single-voice spoken read (math → spoken English).
+ *  - mode 'dialogue': a two-host NotebookLM-style podcast (voices A/B).
+ * Each segment is synthesized to its own m4a so the global player can chain
+ * them (and switch voices between dialogue turns).
+ */
+export async function generateAudiobook(
+  d: ProjectData,
+  paper: Paper,
+  mode: 'narration' | 'dialogue',
+  settings: AppSettings,
+  onPhase?: (p: string) => void,
+): Promise<Audiobook> {
+  onPhase?.('Reading paper…');
+  const text = await extractFullText(paper.filePath, 20);
+  const id = newId('ab');
+  const segments: AudiobookSegment[] = [];
+
+  if (mode === 'narration') {
+    onPhase?.('Writing narration script…');
+    const script = await ipc.ai('audioNarration', `TITLE: ${paper.title}\n\n${text.slice(0, 22000)}`);
+    const parts = chunkText(script);
+    let i = 0;
+    for (const part of parts) {
+      onPhase?.(`Synthesizing audio ${i + 1}/${parts.length}…`);
+      const audioPath = await ipc.tts.speak(`${id}_${i}`, part, settings.ttsVoiceNarration);
+      segments.push({ speaker: '', voice: settings.ttsVoiceNarration, text: part, audioPath });
+      i++;
+    }
+  } else {
+    onPhase?.('Writing podcast dialogue…');
+    const reply = await ipc.ai('audioDialogue', `TITLE: ${paper.title}\n\n${text.slice(0, 22000)}`);
+    const { turns } = extractJson<{ turns: { speaker: string; text: string }[] }>(reply);
+    let i = 0;
+    for (const t of turns) {
+      const isA = (t.speaker || 'A').toUpperCase().startsWith('A');
+      const voice = isA ? settings.ttsVoiceHostA : settings.ttsVoiceHostB;
+      onPhase?.(`Synthesizing audio ${i + 1}/${turns.length}…`);
+      const audioPath = await ipc.tts.speak(`${id}_${i}`, t.text, voice);
+      segments.push({ speaker: isA ? 'A' : 'B', voice, text: t.text, audioPath });
+      i++;
+    }
+  }
+
+  return {
+    id,
+    projectId: d.project.id,
+    paperId: paper.id,
+    mode,
+    title: paper.title,
+    segments,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export async function pseudocodeToCode(

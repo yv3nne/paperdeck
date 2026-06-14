@@ -120,7 +120,7 @@ h3 { font-size: 14px; margin: 0 0 8px; color: var(--fg-dim); text-transform: upp
 .areaselect { position: absolute; border: 1.5px dashed var(--accent); background: rgba(122,162,255,0.15); z-index: 30; }
 
 /* ---------- workspace ---------- */
-.workspace { display: flex; height: 100%; min-height: 0; }
+.workspace { display: flex; height: 100%; min-height: 0; position: relative; }
 .wsmain { flex: 1; overflow: auto; padding: 22px 28px; min-width: 0; }
 .block { position: relative; border-radius: 8px; padding: 6px 10px 6px 26px; margin-bottom: 2px; }
 .block:hover { background: var(--bg2); }
@@ -203,3 +203,65 @@ h3 { font-size: 14px; margin: 0 0 8px; color: var(--fg-dim); text-transform: upp
 .verdict.unverified { background: #3c3a22; color: #e8d671; }
 .latexblock .katex-display { margin: 6px 0; }
 kbd { background: var(--bg3); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font: 12px 'SF Mono', Menlo, monospace; }
+
+/* ---------------- Markdown rendering (Latex component) ---------------- */
+.md { white-space: normal; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 6px 0; white-space: pre-wrap; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 12px 0 6px; line-height: 1.3; }
+.md h1 { font-size: 20px; } .md h2 { font-size: 17px; } .md h3 { font-size: 15px; }
+.md h4, .md h5, .md h6 { font-size: 13.5px; }
+.md ul, .md ol { margin: 6px 0; padding-left: 22px; }
+.md li { margin: 2px 0; }
+.md a { color: var(--accent); cursor: pointer; }
+.md code { background: var(--bg3); border-radius: 4px; padding: 0 4px; font: 12.5px 'SF Mono', Menlo, monospace; }
+.md pre.mdcode { background: var(--bg3); padding: 10px; border-radius: 6px; overflow-x: auto; font: 12.5px/1.45 'SF Mono', Menlo, monospace; margin: 8px 0; white-space: pre; }
+.md blockquote { border-left: 3px solid var(--line); margin: 8px 0; padding: 2px 12px; color: var(--fg-dim); }
+.md hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
+.md table.mdtable { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.md table.mdtable th, .md table.mdtable td { border: 1px solid var(--line); padding: 4px 9px; text-align: left; }
+.md table.mdtable th { background: var(--bg3); }
+
+/* ---------------- Start tab ---------------- */
+.startview section { max-width: 920px; }
+.startview .tracksteps { margin: 8px 0 4px; padding-left: 22px; }
+.startview .tracksteps li.done > label > span { text-decoration: line-through; color: var(--fg-dim); }
+.checkrow { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: default; font-size: 13px; }
+.checkrow input[type='checkbox'] { width: 15px; height: 15px; }
+.pipegrid { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
+.paperchecklist { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+
+/* ---------------- Global audiobook player ---------------- */
+.audiobar {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2000;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.45); max-width: 92vw;
+}
+.audiobar .audiotitle { font-size: 12.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audiobar .speaker { color: var(--accent); }
+.audiobar select.small { padding: 2px 4px; }
+.card.active { border-color: var(--accent); }
+.card .speaker { color: var(--accent); }
+
+/* ---------------- Mindmap mode toggle ---------------- */
+.mmmode { display: flex; gap: 4px; }
+
+/* ---------------- Synthesis multi-select ---------------- */
+.block { padding-left: 46px; }
+.block .grip { left: 26px; }
+.block.extract { padding-left: 43px; }
+.block .blocksel {
+  position: absolute; left: 6px; top: 8px; width: 15px; height: 15px;
+  opacity: 0; cursor: pointer;
+}
+.block:hover .blocksel { opacity: 1; }
+.block.selected { background: rgba(122,162,255,0.12); box-shadow: inset 0 0 0 1px var(--accent); }
+.block.selected .blocksel { opacity: 1; }
+.selbar {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 50;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg3); border: 1px solid var(--accent); border-radius: 999px;
+  padding: 5px 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}

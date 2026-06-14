@@ -172,6 +172,57 @@ export interface QuizQuestion {
   createdAt: string;
 }
 
+/**
+ * A self-directed learning track: the user proposes a term, the Explain
+ * pipeline builds an explanation + ordered steps + curated resources, and the
+ * whole thing is stored in the project (steps are checkable as you progress).
+ */
+export interface LearningTrackStep {
+  text: string;
+  done: boolean;
+}
+
+export interface LearningTrackResource {
+  kind: 'video' | 'paper' | 'web' | 'wikipedia';
+  title: string;
+  url: string;
+  why?: string;
+  difficulty?: string;
+}
+
+export interface LearningTrack {
+  id: ID;
+  projectId: ID;
+  term: string;
+  explanation: string;
+  steps: LearningTrackStep[];
+  resources: LearningTrackResource[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A generated audiobook for a paper (macOS `say` TTS). */
+export interface AudiobookSegment {
+  /** Speaker label for NotebookLM-style dialogue ('' for plain narration). */
+  speaker: string;
+  /** macOS voice used. */
+  voice: string;
+  text: string;
+  /** Absolute path to the synthesized audio file (m4a). */
+  audioPath: string;
+}
+
+export interface Audiobook {
+  id: ID;
+  projectId: ID;
+  paperId: ID;
+  /** 'narration' = plain listenable read; 'dialogue' = two-host podcast. */
+  mode: 'narration' | 'dialogue';
+  title: string;
+  segments: AudiobookSegment[];
+  createdAt: string;
+}
+
 export interface CitationEntry {
   id: ID;
   projectId: ID;
@@ -246,6 +297,10 @@ export interface AppSettings {
   visualMode: boolean;
   /** Hover dwell before the image-search tooltip opens, ms. */
   visualModeDwellMs: number;
+  /** macOS `say` voices for audiobook narration / the two dialogue hosts. */
+  ttsVoiceNarration: string;
+  ttsVoiceHostA: string;
+  ttsVoiceHostB: string;
   hosting: { domain: string; onboardingEnabled: boolean };
   flashcardSpecPath?: string;
   quizSpecPath?: string;
@@ -282,6 +337,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   explainIncludeWikipedia: true,
   visualMode: false,
   visualModeDwellMs: 6000,
+  ttsVoiceNarration: 'Samantha',
+  ttsVoiceHostA: 'Samantha',
+  ttsVoiceHostB: 'Daniel',
   hosting: { domain: '', onboardingEnabled: false },
 };
 
@@ -298,6 +356,8 @@ export interface ProjectData {
   citations: CitationEntry[];
   chats: ChatThread[];
   factChecks: FactCheckResult[];
+  learningTracks: LearningTrack[];
+  audiobooks: Audiobook[];
 }
 
 export function emptyProjectData(project: Project): ProjectData {
@@ -313,5 +373,7 @@ export function emptyProjectData(project: Project): ProjectData {
     citations: [],
     chats: [],
     factChecks: [],
+    learningTracks: [],
+    audiobooks: [],
   };
 }

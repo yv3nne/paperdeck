@@ -1,13 +1,13 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ReactFlow,
   Background,
   Controls,
+  Panel,
   Node,
   Edge,
   NodeChange,
-  applyNodeChanges,
-  addEdge,
+  useNodesState,
   Connection,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -17,7 +17,9 @@ import { newId } from '../lib/ipc';
 
 /**
  * Mindmaps space: every "transfer into graph" lands here, stored per
- * project. Nodes drag freely; double-click the canvas to add a node.
+ * project. Nodes are dragged in local React Flow state for smoothness and
+ * persisted on drag-stop. The bottom-left toggle switches between Move
+ * (drag canvas / nodes) and Select (rubber-band multi-select) modes.
  */
 
 const KIND_COLORS: Record<string, string> = {
@@ -28,15 +30,16 @@ const KIND_COLORS: Record<string, string> = {
 };
 
 export function MindmapsView() {
-  const { data, mutate, openPaper } = useStore();
+  const { data, mutate, openPaper, prompt } = useStore();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [mode, setMode] = useState<'move' | 'select'>('move');
 
   const map: Mindmap | undefined =
     data?.mindmaps.find((m) => m.id === activeId) ?? data?.mindmaps[0];
 
-  const nodes: Node[] = useMemo(
-    () =>
-      (map?.nodes ?? []).map((n) => ({
+  const toNodes = useCallback(
+    (m?: Mindmap): Node[] =>
+      (m?.nodes ?? []).map((n) => ({
         id: n.id,
         position: { x: n.x, y: n.y },
         data: { label: n.label },
@@ -49,8 +52,15 @@ export function MindmapsView() {
           padding: 6,
         },
       })),
-    [map],
+    [],
   );
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(toNodes(map));
+
+  // Resync local nodes when the selected map changes (not on every drag tick).
+  useEffect(() => {
+    setNodes(toNodes(map));
+  }, [map?.id, map?.nodes.length, setNodes, toNodes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edges: Edge[] = useMemo(
     () =>
@@ -65,27 +75,38 @@ export function MindmapsView() {
     [map],
   );
 
-  const onNodesChange = useCallback(
-    (changes: NodeChange[]) => {
-      if (!map) return;
-      const updated = applyNodeChanges(changes, nodes);
-      mutate((d) => {
-        const m = d.mindmaps.find((x) => x.id === map.id);
-        if (!m) return;
-        for (const un of updated) {
-          const n = m.nodes.find((x) => x.id === un.id);
-          if (n) {
-            n.x = un.position.x;
-            n.y = un.position.y;
-          }
+  /** Persist positions once dragging stops (keeps drags smooth + cheap). */
+  const persistPositions = useCallback(() => {
+    if (!map) return;
+    mutate((d) => {
+      const m = d.mindmaps.find((x) => x.id === map.id);
+      if (!m) return;
+      for (const un of nodes) {
+        const n = m.nodes.find((x) => x.id === un.id);
+        if (n) {
+          n.x = un.position.x;
+          n.y = un.position.y;
         }
-        // handle deletions
-        const ids = new Set(updated.map((u) => u.id));
-        m.nodes = m.nodes.filter((n) => ids.has(n.id));
-        m.edges = m.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-      });
+      }
+    });
+  }, [map, nodes, mutate]);
+
+  /** Handle deletions through the keyboard / select mode. */
+  const handleNodesChange = useCallback(
+    (changes: NodeChange[]) => {
+      onNodesChange(changes);
+      const removed = changes.filter((c) => c.type === 'remove').map((c) => (c as { id: string }).id);
+      if (removed.length && map) {
+        mutate((d) => {
+          const m = d.mindmaps.find((x) => x.id === map.id);
+          if (!m) return;
+          const ids = new Set(removed);
+          m.nodes = m.nodes.filter((n) => !ids.has(n.id));
+          m.edges = m.edges.filter((e) => !ids.has(e.source) && !ids.has(e.target));
+        });
+      }
     },
-    [map, nodes, mutate],
+    [onNodesChange, map, mutate],
   );
 
   const onConnect = useCallback(
@@ -115,18 +136,19 @@ export function MindmapsView() {
         <button
           className="small"
           onClick={() => {
-            const name = window.prompt('Mindmap name:', 'New mindmap');
-            if (!name) return;
-            mutate((d) =>
-              d.mindmaps.push({
-                id: newId('mm'),
-                projectId: d.project.id,
-                name,
-                nodes: [{ id: newId('mn'), label: name, x: 200, y: 160 }],
-                edges: [],
-                createdAt: new Date().toISOString(),
-              }),
-            );
+            void prompt('Mindmap name:', 'New mindmap').then((name) => {
+              if (!name) return;
+              mutate((d) =>
+                d.mindmaps.push({
+                  id: newId('mm'),
+                  projectId: d.project.id,
+                  name,
+                  nodes: [{ id: newId('mn'), label: name, x: 200, y: 160 }],
+                  edges: [],
+                  createdAt: new Date().toISOString(),
+                }),
+              );
+            });
           }}
         >
           ＋ new
@@ -136,11 +158,12 @@ export function MindmapsView() {
             <button
               className="small"
               onClick={() => {
-                const label = window.prompt('Node label:');
-                if (!label) return;
-                mutate((d) => {
-                  const m = d.mindmaps.find((x) => x.id === map.id);
-                  m?.nodes.push({ id: newId('mn'), label, x: 120 + Math.random() * 300, y: 100 + Math.random() * 240 });
+                void prompt('Node label:').then((label) => {
+                  if (!label) return;
+                  mutate((d) => {
+                    const m = d.mindmaps.find((x) => x.id === map.id);
+                    m?.nodes.push({ id: newId('mn'), label, x: 120 + Math.random() * 300, y: 100 + Math.random() * 240 });
+                  });
                 });
               }}
             >
@@ -165,18 +188,40 @@ export function MindmapsView() {
           <ReactFlow
             nodes={nodes}
             edges={edges}
-            onNodesChange={onNodesChange}
+            onNodesChange={handleNodesChange}
+            onNodeDragStop={persistPositions}
             onConnect={onConnect}
             onNodeDoubleClick={(_, node) => {
               const src = map.nodes.find((n) => n.id === node.id)?.sourceRef;
               if (src?.paperId) openPaper(src.paperId, src.page);
             }}
+            nodesDraggable
+            panOnDrag={mode === 'move'}
+            selectionOnDrag={mode === 'select'}
             fitView
             colorMode="dark"
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={22} />
             <Controls />
+            <Panel position="bottom-left">
+              <div className="mmmode">
+                <button
+                  className={mode === 'move' ? 'small primary' : 'small'}
+                  onClick={() => setMode('move')}
+                  title="Drag the canvas and nodes"
+                >
+                  ✋ Move
+                </button>
+                <button
+                  className={mode === 'select' ? 'small primary' : 'small'}
+                  onClick={() => setMode('select')}
+                  title="Rubber-band select multiple nodes (Backspace deletes)"
+                >
+                  ⬚ Select
+                </button>
+              </div>
+            </Panel>
           </ReactFlow>
         ) : (
           <div className="viewbody muted">

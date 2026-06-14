@@ -20,6 +20,7 @@ import { Latex } from '../components/Latex';
 import { showImageTooltip, useVisualHover } from '../components/ImageTooltip';
 import {
   clarify,
+  generateAudiobook,
   lookForSourceInNotes,
   lookForSourceOnArxiv,
   makeFlashcards,
@@ -300,7 +301,7 @@ function PdfPage({
 type SideTab = 'highlights' | 'latex' | 'factcheck';
 
 export function ReaderView() {
-  const { data, mutate, settings, readerPaperId, readerTargetPage, toast, setBusy, setView } =
+  const { data, mutate, settings, readerPaperId, readerTargetPage, toast, setBusy, setView, playAudiobook } =
     useStore();
   const paper: Paper | undefined = data?.papers.find((p) => p.id === readerPaperId);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -601,6 +602,22 @@ export function ReaderView() {
     }
   };
 
+  const makeAudiobook = async (mode: 'narration' | 'dialogue') => {
+    if (!data || !paper) return;
+    try {
+      const book = await generateAudiobook(data, paper, mode, settings, (p) => setBusy(p));
+      mutate((d) => {
+        (d.audiobooks ??= []).unshift(book);
+      });
+      playAudiobook(book);
+      toast(`Audiobook ready — ${book.segments.length} segments. Playing now.`);
+    } catch (e) {
+      toast(String((e as Error).message ?? e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const pageWidth = 760;
 
   return (
@@ -641,6 +658,28 @@ export function ReaderView() {
         </button>
         <button className="small" onClick={() => setExplain('')}>
           🎓 Explain
+        </button>
+        <button
+          className="small"
+          onClick={(e) =>
+            setMenu({
+              x: e.clientX,
+              y: e.clientY + 14,
+              entries: [
+                { heading: '🎧 Generate audiobook' },
+                {
+                  label: '📖 Listenable narration',
+                  onClick: () => void makeAudiobook('narration'),
+                },
+                {
+                  label: '🎙 Two-host podcast (NotebookLM-style)',
+                  onClick: () => void makeAudiobook('dialogue'),
+                },
+              ],
+            })
+          }
+        >
+          🎧 Audiobook
         </button>
         <button
           className="small"
@@ -707,7 +746,9 @@ export function ReaderView() {
                   }
                 >
                   <span className="swatch" style={{ background: settings.highlightColors[h.colorKey] }} />
-                  <span className="small">{h.text.slice(0, 160) || '(area)'}</span>
+                  <span className="small">
+                    {h.text ? <Latex text={h.text.slice(0, 220)} /> : '(area)'}
+                  </span>
                   {h.note && <div className="small" style={{ color: 'var(--accent)' }}>📝 {h.note}</div>}
                 </div>
               ))}

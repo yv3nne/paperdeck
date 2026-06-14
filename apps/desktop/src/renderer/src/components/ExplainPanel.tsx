@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { extractJson, parseArxivId } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
-import { ipc } from '../lib/ipc';
+import { ipc, newId } from '../lib/ipc';
 import { Latex } from './Latex';
 
 /**
@@ -134,6 +134,30 @@ export function ExplainPanel({ topic, onClose }: { topic: string; onClose: () =>
     }
   };
 
+  const saveTrack = () => {
+    if (!data || !result) return;
+    const now = new Date().toISOString();
+    mutate((d) => {
+      (d.learningTracks ??= []).unshift({
+        id: newId('lt'),
+        projectId: d.project.id,
+        term: query,
+        explanation: result.explanation,
+        steps: result.learningTrack.map((text) => ({ text, done: false })),
+        resources: result.resources.map(({ kind, title, url, why, difficulty }) => ({
+          kind,
+          title,
+          url,
+          why,
+          difficulty,
+        })),
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+    toast('Saved to learning tracks (Start tab)');
+  };
+
   const groups: { label: string; kinds: Resource['kind'][] }[] = [
     { label: '🎬 Videos', kinds: ['video'] },
     { label: '📄 Papers', kinds: ['paper'] },
@@ -166,6 +190,11 @@ export function ExplainPanel({ topic, onClose }: { topic: string; onClose: () =>
         {result && (
           <>
             <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
+                <button className="small" onClick={saveTrack}>
+                  ★ Save as learning track
+                </button>
+              </div>
               <Latex text={result.explanation} />
             </div>
 

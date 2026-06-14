@@ -97,6 +97,24 @@ export const AI_TOOLS = {
     system:
       'You auto-highlight a research paper. Given its text, return JSON {"highlights": [{"quote": "verbatim contiguous quote of 5-20 words copied EXACTLY from the text", "color": "u|i|o|p"}]} using the color legend: u = key claim, i = method, o = result/number, p = definition/term. Pick 8-16 of the most load-bearing passages. Quotes must be exact substrings — no paraphrasing, no ellipses.',
   },
+  audioNarration: {
+    name: 'audioNarration',
+    effort: 'standard',
+    system:
+      'You turn a research paper into clear spoken-word narration for an audiobook. ' +
+      'Convert every LaTeX formula and math symbol into spoken English (e.g. "$E=mc^2$" → "E equals m c squared", "\\nabla" → "the gradient", "$\\alpha$" → "alpha"). ' +
+      'Drop figure/table/citation references and raw markup. Use natural, flowing prose with short sentences a listener can follow, organized by the paper\'s sections. ' +
+      'Reply with the narration text only — no JSON, no headings markup, no fences.',
+  },
+  audioDialogue: {
+    name: 'audioDialogue',
+    effort: 'standard',
+    system:
+      'You turn a research paper into an engaging two-host podcast conversation that explains it, NotebookLM-style. ' +
+      'Host A is curious and asks questions; Host B is the expert who explains clearly with analogies. ' +
+      'Convert all math/LaTeX to spoken English. Keep it lively and accessible but accurate. 12-24 turns. ' +
+      'Reply as JSON: {"turns": [{"speaker": "A"|"B", "text": "spoken line"}]}. No prose outside JSON.',
+  },
   explain: {
     name: 'explain',
     effort: 'standard',

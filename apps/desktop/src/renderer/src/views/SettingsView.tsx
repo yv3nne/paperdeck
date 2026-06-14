@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { EffortLevel, HighlightKey, ModelSlot, Provider } from '@paperdeck/core';
 import { useStore } from '../state/AppStore';
+import { ipc } from '../lib/ipc';
 
 /**
  * Settings: model management per effort level (provider + model + API key),
@@ -57,6 +58,11 @@ function KeyCapture({ value, onChange }: { value: string; onChange: (v: string) 
 
 export function SettingsView() {
   const { settings, setSettings, toast } = useStore();
+  const [voices, setVoices] = useState<{ name: string; locale: string }[]>([]);
+
+  useEffect(() => {
+    void ipc.tts.voices().then(setVoices);
+  }, []);
 
   const setSlot = (level: EffortLevel, patch: Partial<ModelSlot> | null) => {
     const prev = settings.models[level];
@@ -211,6 +217,45 @@ export function SettingsView() {
           The 🎓 Explain popup (reader toolbar, or right-click a selection) builds its
           explanation from AI plus gathered resources — Wikipedia, web search, YouTube and
           arXiv. Recommended papers can be downloaded straight into the library.
+        </p>
+      </div>
+
+      <h2 style={{ marginTop: 28 }}>Audiobook voices</h2>
+      <div className="card">
+        <div className="formgrid">
+          {([
+            ['ttsVoiceNarration', 'Narration voice'],
+            ['ttsVoiceHostA', 'Podcast host A'],
+            ['ttsVoiceHostB', 'Podcast host B'],
+          ] as const).map(([keyName, label]) => (
+            <React.Fragment key={keyName}>
+              <label>{label}</label>
+              {voices.length ? (
+                <select
+                  value={settings[keyName]}
+                  onChange={(e) => setSettings({ ...settings, [keyName]: e.target.value })}
+                >
+                  {voices.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name} ({v.locale})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  value={settings[keyName]}
+                  onChange={(e) => setSettings({ ...settings, [keyName]: e.target.value })}
+                />
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+        <p className="muted small">
+          Audiobooks use the built-in macOS <kbd>say</kbd> voices (System Settings →
+          Accessibility → Spoken Content → System Voice to add more). Generate from the Reader
+          (🎧 Audiobook): a listenable narration or a two-host NotebookLM-style podcast. Math and
+          LaTeX are converted to spoken English. Playback (with speed control + transcript) keeps
+          going as you move between tabs.
         </p>
       </div>
 

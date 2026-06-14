@@ -92,7 +92,10 @@ export async function listProjects(): Promise<Project[]> {
 export async function loadProject(id: string): Promise<ProjectData | null> {
   try {
     const raw = await fs.readFile(path.join(dataDir(), `${id}.json`), 'utf8');
-    return JSON.parse(raw) as ProjectData;
+    const data = JSON.parse(raw) as ProjectData;
+    // Backfill collections added in newer versions so older project files load.
+    const empty = emptyProjectData(data.project);
+    return { ...empty, ...data };
   } catch {
     return null;
   }

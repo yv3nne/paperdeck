@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import {
   AppSettings,
+  Audiobook,
   DEFAULT_SETTINGS,
   Project,
   ProjectData,
@@ -23,6 +24,7 @@ import { ipc } from '../lib/ipc';
  */
 
 export type ViewName =
+  | 'start'
   | 'library'
   | 'reader'
   | 'workspace'
@@ -31,6 +33,12 @@ export type ViewName =
   | 'flashcards'
   | 'quiz'
   | 'settings';
+
+interface PromptRequest {
+  message: string;
+  defaultValue: string;
+  resolve: (value: string | null) => void;
+}
 
 interface Toast {
   id: number;
@@ -57,6 +65,15 @@ interface StoreShape {
   toast: (text: string, kind?: 'info' | 'error') => void;
   busy: string | null;
   setBusy: (label: string | null) => void;
+  /** Promise-based text prompt (Electron has no window.prompt). */
+  prompt: (message: string, defaultValue?: string) => Promise<string | null>;
+  promptRequest: PromptRequest | null;
+  /** Global audiobook player (keeps playing across view changes). */
+  audiobook: Audiobook | null;
+  audiobookIndex: number;
+  playAudiobook: (book: Audiobook, index?: number) => void;
+  setAudiobookIndex: (i: number) => void;
+  stopAudiobook: () => void;
 }
 
 const Ctx = createContext<StoreShape | null>(null);
@@ -76,6 +93,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [readerTargetPage, setReaderTargetPage] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [promptRequest, setPromptRequest] = useState<PromptRequest | null>(null);
+  const [audiobook, setAudiobook] = useState<Audiobook | null>(null);
+  const [audiobookIndex, setAudiobookIndex] = useState(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef<ProjectData | null>(null);
   dataRef.current = data;
@@ -158,6 +178,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setView('reader');
   }, []);
 
+  const prompt = useCallback(
+    (message: string, defaultValue = '') =>
+      new Promise<string | null>((resolve) => {
+        setPromptRequest({
+          message,
+          defaultValue,
+          resolve: (v) => {
+            setPromptRequest(null);
+            resolve(v);
+          },
+        });
+      }),
+    [],
+  );
+
+  const playAudiobook = useCallback((book: Audiobook, index = 0) => {
+    setAudiobook(book);
+    setAudiobookIndex(index);
+  }, []);
+
+  const stopAudiobook = useCallback(() => {
+    setAudiobook(null);
+    setAudiobookIndex(0);
+  }, []);
+
   const value = useMemo<StoreShape>(
     () => ({
       settings,
@@ -177,6 +222,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toast,
       busy,
       setBusy,
+      prompt,
+      promptRequest,
+      audiobook,
+      audiobookIndex,
+      playAudiobook,
+      setAudiobookIndex,
+      stopAudiobook,
     }),
     [
       settings,
@@ -194,6 +246,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toasts,
       toast,
       busy,
+      prompt,
+      promptRequest,
+      audiobook,
+      audiobookIndex,
+      playAudiobook,
+      stopAudiobook,
     ],
   );
 
